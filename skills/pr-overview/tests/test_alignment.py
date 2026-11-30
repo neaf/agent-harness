@@ -25,7 +25,8 @@ window.addEventListener("load", function () {
   }
   function left(el) { return el.getBoundingClientRect().left; }
   function right(el) { return el.getBoundingClientRect().right; }
-  var out = {mark: [], code: [], title: [], stage: [], spread: [], ends: [], names: [], heads: [], chips: []};
+  var out = {mark: [], code: [], title: [], stage: [], spread: [], ends: [], names: [], heads: [], chips: [],
+             heights: [], titleTop: []};
   document.querySelectorAll("li.pr").forEach(function (li) {
     if (!li.getClientRects().length) return;  // inside a collapsed milestone
     var code = li.querySelector(".code"), title = li.querySelector("a.title");
@@ -35,8 +36,13 @@ window.addEventListener("load", function () {
     var lines = [baseline(title), baseline(stage), baseline(mark)];
     if (code.tagName === "A") lines.push(baseline(code));
     out.spread.push(Math.max.apply(null, lines) - Math.min.apply(null, lines));
-    var chips = li.querySelector(".blockers");
+    var chips = li.querySelector(".blockers:not(.empty)");
     if (chips) out.chips.push(left(chips));
+    if (li.classList.contains("open")) {  // content height: a card's end rows add padding, not content
+      var style = getComputedStyle(li), top = li.getBoundingClientRect().top + parseFloat(style.paddingTop);
+      out.heights.push(li.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+      out.titleTop.push(baseline(title) - top);
+    }
   });
   document.querySelectorAll(".counts, h3 .span").forEach(function (el) {
     if (el.getClientRects().length) out.ends.push(right(el));
@@ -124,6 +130,10 @@ class AlignmentTest(unittest.TestCase):
                     self.same(m["names"] + m["code"], "stack heads in the code column")
                     self.same(m["heads"] + m["mark"], "milestone heads in the shape column")
                     self.assertLessEqual(max(m["spread"]), 1.0, f"baselines in a row differ: {m['spread']}")
+                    # Every open row is a title line plus a chip line tall, chips or not, title on one baseline.
+                    self.assertGreaterEqual(len(m["heights"]), 8)
+                    self.same(m["heights"], "open row heights")
+                    self.same(m["titleTop"], "title baselines within open rows")
 
 
 if __name__ == "__main__":

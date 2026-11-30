@@ -478,7 +478,9 @@ def render_row(row, attention_view=False, card=""):
         + (pr_link(row, text=ref(row), cls="code") if ref(row) else '<span class="code none"></span>') +
         f'<span class="what">{pr_link(row)}{place}</span>'
         f'<span class="stage">{e(label)}{f"<small>{e(tip)}</small>" if tip else ""}</span>'
-        + (f'<ul class="blockers">{blocks}</ul>' if blocks else "")
+        # An open row always has its chip line, empty when nothing blocks it, so every open row is as tall.
+        + (f'<ul class="blockers">{blocks}</ul>' if blocks else
+           '<ul class="blockers empty" aria-hidden="true"></ul>' if row["state"] == "OPEN" else "")
         + "</li>"
     )
 
