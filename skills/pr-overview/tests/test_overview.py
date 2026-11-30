@@ -183,6 +183,15 @@ class BlockerTest(unittest.TestCase):
         bot = {"resolved": False, "is_bot": True}
         self.assertEqual(self.texts(pr(1, threads=[bot]), detail()), [("amber", "1 open review thread (from bots)")])
 
+    def test_FR_PRO_06_behind_its_base_only_out_of_draft(self):
+        self.assertEqual(self.texts(pr(1, draft=True), detail(behind=4)), [])
+        self.assertEqual(self.texts(pr(1), detail(behind=4)), [("amber", "behind its base by 4 commits")])
+
+    def test_FR_PRO_07_open_prs_in_the_tree_are_cards_merged_ones_lines(self):
+        rows = [pr(1, state="MERGED"), pr(2), pr(3), pr(4, state="MERGED"), pr(5)]
+        self.assertEqual([overview.card_classes(rows, i) for i in range(5)],
+                         ["", "card card-first", "card card-last", "", "card card-first card-last"])
+
     def test_FR_PRO_06_the_authors_own_threads_are_notes_not_blockers(self):
         note = {"login": "dev", "resolved": False, "is_bot": False}
         reviewer = {"login": "ana", "resolved": False, "is_bot": False}
@@ -357,7 +366,8 @@ class PageTest(unittest.TestCase):
         self.assertIn("font: 700 13px/1.35 ui-monospace", text)  # bold monospace, like an inline code span
         self.assertIn(".pr.merged a.code {", text)
         tree = text.split("</section>", 1)[1]  # past "Look at these first"
-        row = re.search(r'<li class="pr grid s-review".*?</li>', tree).group(0)
+        # An open PR in the tree is a full row in a card, like in "Look at these first".
+        row = re.search(r'<li class="pr grid s-review card card-first".*?</li>', tree).group(0)
         self.assertEqual(re.findall(r'class="(mark|code|title|stage)"', row), ["mark", "code", "title", "stage"])
         self.assertNotIn("place", row)  # the headings give the place in the tree
         self.assertIn('<h3 class="grid"><span class="name">Stack</span><span class="span">2 PRs</span></h3>',

@@ -108,6 +108,16 @@
   .attention .rows { background: var(--panel); box-shadow: 0 0 0 1px var(--line); border-radius: 8px; padding: 4px 0; }
   .attention .pr + .pr { border-top: 1px solid var(--line); }
   .attention.calm .lede { margin-bottom: 0; }
+  /* Open PRs in the tree are the same full rows in the same card; a run of them shares one card. The edges
+     are inset shadows, which take no space, so the card keeps the page columns. Merged rows stay lines. */
+  .pr.card { background: var(--panel); padding: 7px 0; box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
+  .pr.card-first { margin-top: 4px; border-top-left-radius: 8px; border-top-right-radius: 8px;
+    box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 1px 0 var(--line); }
+  .pr.card-last { margin-bottom: 4px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;
+    box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line); }
+  .pr.card-first.card-last { box-shadow: inset 0 0 0 1px var(--line); }
+  .pr.card + .pr.card { border-top: 1px solid var(--line); }
+  .attention .pr { padding: 7px 0; }
 
   /* Milestone: the name from the shape column, its stage bar in the title column, counts in the stage column. */
   .milestone > summary { cursor: pointer; list-style: none; padding-bottom: 10px; border-bottom: 1px solid var(--line); }

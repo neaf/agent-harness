@@ -247,7 +247,7 @@ def blockers(pr, detail):
             found.append(("amber", "no checks yet"))
         if detail.get("merge_state") == "DIRTY":
             found.append(("red", "conflicts with its base"))
-        if detail.get("behind"):
+        if detail.get("behind") and not pr["draft"]:  # on a draft in a stack it is noise
             found.append(("amber", f"behind its base by {detail['behind']} commit{'s' if detail['behind'] != 1 else ''}"))
     if pr["review_decision"] == "CHANGES_REQUESTED":
         found.append(("red", "changes requested"))
@@ -443,10 +443,12 @@ def pr_link(row, text=None, cls="title"):
     return f'<a class="{cls}" href="{e(row["url"])}" title="{e(ids(row))}">{e(text or row["title"])}</a>'
 
 
-def render_row(row, attention_view=False):
+def render_row(row, attention_view=False, card=""):
     """One PR row: the stage shape, the title as the link, the stage word; blockers on the line below.
     No prefix, number or ticket on the row: the headings give the place, the tooltip gives the ids.
-    In "Look at these first", which has no headings, a quiet place line (milestone and stack) follows."""
+    In "Look at these first", which has no headings, a quiet place line (milestone and stack) follows.
+    `card` is the tree's card classes for an open PR ("card", plus "card-first" or "card-last" at the
+    ends of a run of open PRs), so it reads as the same full row as in "Look at these first"."""
     stage = row["stage"]
     label = STAGE_LABEL[stage]
     if stage == "queue" and row["queue"] and row["queue"].get("position"):
@@ -456,7 +458,8 @@ def render_row(row, attention_view=False):
     depth = 0 if attention_view else row.get("depth", 0)
     place = f' <span class="place">{e(row["place"])}</span>' if attention_view and row.get("place") else ""
     return (
-        f'<li class="pr grid s-{stage}{" merged" if stage in MERGED_STAGES else ""}" data-depth="{depth}">'
+        f'<li class="pr grid s-{stage}{" merged" if stage in MERGED_STAGES else ""}{" " + card if card else ""}"'
+        f' data-depth="{depth}">'
         f'<span class="mark" title="{e(STAGE_LABEL[stage])}" aria-hidden="true"></span>'
         # The code first, like a Markdown inline code span, and the strongest thing on the row; also a link.
         + (pr_link(row, text=ref(row), cls="code") if ref(row) else '<span class="code none"></span>') +
@@ -465,6 +468,17 @@ def render_row(row, attention_view=False):
         + (f'<ul class="blockers">{blocks}</ul>' if blocks else "")
         + "</li>"
     )
+
+
+def card_classes(rows, i):
+    """Open PRs in the tree are full rows in a card; merged and closed ones stay compact lines.
+    A run of open PRs shares one card: its first and last rows round the corners."""
+    def is_open(j):
+        return 0 <= j < len(rows) and rows[j]["state"] == "OPEN"
+    if not is_open(i):
+        return ""
+    return " ".join(["card"] + (["card-first"] if not is_open(i - 1) else [])
+                    + (["card-last"] if not is_open(i + 1) else []))
 
 
 def level_counts(rows):
@@ -576,7 +590,8 @@ def render(model, meta):
         name = milestone["name"] or "No milestone"
         groups_html = []
         for group in milestone["groups"]:
-            items = "".join(render_row(r) for r in group["rows"])
+            items = "".join(render_row(r, card=card_classes(group["rows"], i))
+                            for i, r in enumerate(group["rows"]))
             all_merged = all(r["stage"] in MERGED_STAGES for r in group["rows"])
             groups_html.append(
                 f'<div class="group g-{group["kind"]}{" all-merged" if all_merged else ""}">'
