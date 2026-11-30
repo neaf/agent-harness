@@ -50,6 +50,7 @@ Nothing has to be written for the report. It uses what already exists, in this o
 - "Look at these first": every open PR with a blocker, red ones first, then in merge order. Start here.
 - One section per milestone (`M0`, `M1`, ...; PRs with none last), each with its stacks in merge order, then the PRs not stacked, the QA integration PRs, and the closed or replaced ones.
 - Per PR: prefix, number as a link, title, ticket, stage, blockers.
+- Merged rows (merged, on QA, released) are dimmed: one low-contrast grey, no colour accents and no blocker marks. A stack whose PRs are all merged is dimmed with its header. The eye lands only on the open PRs.
 
 Stages, in order. A PR has exactly one:
 

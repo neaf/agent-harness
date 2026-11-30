@@ -33,6 +33,7 @@ STAGES = [
 ]
 STAGE_LABEL = dict(STAGES, closed="Closed")
 KNOWN_ONLY_FROM_NOTES = ("qa", "released")
+MERGED_STAGES = ("merged", "qa", "released")  # dimmed in the lists: nothing left to do on GitHub
 
 PREFIX = re.compile(r"\bM(\d+)-([A-Za-z0-9]+)\b")
 TITLE_PREFIX = re.compile(r"^\s*\[([^\]]*)\]\s*")
@@ -431,7 +432,7 @@ def render_row(row, attention_view=False):
     meta = e(" + ".join(TICKET.findall(row["ticket"] or "")))
     depth = 0 if attention_view else row.get("depth", 0)
     return (
-        f'<li class="pr s-{stage}" style="--depth:{depth}">'
+        f'<li class="pr s-{stage}{" merged" if stage in MERGED_STAGES else ""}" style="--depth:{depth}">'
         f'<span class="mark" aria-hidden="true"></span>'
         f'<span class="ref">{e(ref(row))}</span>'
         f'{pr_link(row)}'
@@ -502,7 +503,9 @@ def render(model, meta):
         groups_html = []
         for group in milestone["groups"]:
             items = "".join(render_row(r) for r in group["rows"])
-            groups_html.append(f'<div class="group g-{group["kind"]}"><h3>{group_title(group, None)}</h3>'
+            settled = all(r["stage"] in MERGED_STAGES for r in group["rows"])
+            groups_html.append(f'<div class="group g-{group["kind"]}{" all-merged" if settled else ""}">'
+                               f'<h3>{group_title(group, None)}</h3>'
                                f'<ul class="rows">{items}</ul></div>')
         parts.append(
             f'<section class="milestone"><header><h2>{e(name)}</h2>{mini(ms_tally)}'

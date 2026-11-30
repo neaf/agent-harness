@@ -273,6 +273,19 @@ class PageTest(unittest.TestCase):
         self.assertIn("GitHub does not know these", text)
         self.assertNotIn("On QA, not known", self.page([pr(102, state="MERGED")], known=("qa", "released")))
 
+    def test_FR_PRO_07_merged_rows_and_all_merged_stacks_are_dimmed(self):
+        retargeted = [{"kind": "base", "previous": "bil-1"}]
+        text = self.page([pr(101, state="MERGED"), pr(102, state="MERGED", events=retargeted),
+                          pr(105, title="[BIL M2-1] Open", head="m2-1"),
+                          pr(106, title="[BIL M2-2] Merged", state="MERGED", head="m2-2",
+                             events=[{"kind": "base", "previous": "m2-1"}])],
+                         {105: detail(run_item("lint", "FAILURE"))})
+        self.assertEqual(text.count('class="pr s-merged merged"'), 3)
+        self.assertEqual(text.count('class="group g-stack all-merged"'), 1)  # M1; M2 still has an open PR
+        self.assertEqual(text.count('class="group g-stack"'), 1)
+        self.assertIn('class="pr s-ci"', text)
+        self.assertIn(".pr.merged .blockers { display: none; }", text)
+
     def test_FR_PRO_07_nothing_in_the_way(self):
         self.assertIn("Nothing in the way", self.page([pr(102, state="MERGED")]))
 

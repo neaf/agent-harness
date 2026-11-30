@@ -133,6 +133,14 @@
   .blockers .amber { color: var(--amber); background: var(--amber-bg); }
   .blockers .amber::before { border: 1px solid var(--amber); border-radius: 50%; width: 5px; height: 5px; }
 
+  /* Merged is done: dimmed, one low-contrast grey, no colour accents and no blockers, so the eye skips it.
+     The mark keeps its filled shape, only greyed. A stack that is all merged recedes with its header. */
+  .pr.merged { --c: var(--faint); }
+  .pr.merged .ref, .pr.merged .num, .pr.merged .title, .pr.merged .meta, .pr.merged .stage { color: var(--faint); font-weight: 500; }
+  .pr.merged .blockers { display: none; }
+  .group.all-merged { background: transparent; border-color: var(--line); }
+  .group.all-merged h3, .group.all-merged h3 a { color: var(--faint); font-weight: 500; }
+
   footer { margin-top: 56px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
   footer p { margin: 4px 0; max-width: 80ch; }
 
