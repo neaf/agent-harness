@@ -41,6 +41,17 @@
     }
   }
 
+  /* One column grid for the whole page. Every row, head and count line uses these columns, so the
+     stage shape, the code, the title and the stage word start at the same x everywhere, at every
+     depth and in every section. Levels are told by headings and the tree guide, never by shifting
+     a column: gutter (chevrons), shape, code, title, stage word, end. */
+  :root {
+    --gutter: 28px; --mark: 11px; --code-w: 64px; --stage-w: 220px; --end: 16px; --gap: 10px;
+    --cols: var(--gutter) var(--mark) var(--code-w) minmax(0, 1fr) var(--stage-w) var(--end);
+    --x-mark: calc(var(--gutter) + var(--gap));
+  }
+  .grid { display: grid; grid-template-columns: var(--cols); column-gap: var(--gap); align-items: baseline; }
+
   * { box-sizing: border-box; }
   html { background: var(--bg); }
   body {
@@ -54,24 +65,31 @@
   a:focus-visible, button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
   code { font: 13px/1 ui-monospace, Menlo, monospace; }
 
-  /* Header and the stage track: the one bold element. */
-  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+  /* Project: title, the source line, then the stage bar with the counts in the stage-word column. */
+  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding-left: var(--x-mark); }
   h1 { margin: 0; font-size: 38px; line-height: 1.1; font-weight: 600; letter-spacing: -0.015em; }
   .sub { margin: 8px 0 0; color: var(--muted); }
   .theme {
     flex: none; font: inherit; font-size: 13px; color: var(--muted); background: var(--panel);
     border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer;
   }
-  /* The stage bar alone; each segment's count is its native tooltip. */
-  .track { display: flex; gap: 3px; height: 16px; margin: 28px 0 0; }
+  .trackrow { margin-top: 24px; }
+  .track { grid-column: 2 / 5; align-self: center; display: flex; gap: 3px; height: 16px; }
   .track .seg { border-radius: 3px; min-width: 6px; background: var(--c); cursor: help; }
+  .counts { grid-column: 5; text-align: right; white-space: nowrap; font-size: 14px; color: var(--muted); }
+  .trackrow .counts { color: var(--ink); font-weight: 600; }
 
-  /* Stage colour and mark shape: the shape alone tells the stage. */
+  /* Stage colour and shape: the shape alone tells the stage. The shape box holds a no-break space, so it
+     has a text baseline like its neighbours; the drawn shape is centred on that line, at the x-height. */
   .s-draft { --c: var(--draft); } .s-ci { --c: var(--ci); } .s-review { --c: var(--review); }
   .s-ready { --c: var(--ready); } .s-queue { --c: var(--queue); } .s-merged { --c: var(--merged); }
   .s-qa { --c: var(--qa); } .s-released { --c: var(--released); } .s-closed { --c: var(--closed); }
-  .mark { position: relative; flex: none; width: 11px; height: 11px; display: inline-block; }
-  .mark::before { content: ""; position: absolute; inset: 0; background: var(--panel); border: 1.5px solid var(--c); border-radius: 50%; }
+  .mark { grid-column: 2; position: relative; display: inline-block; width: var(--mark); cursor: help; }
+  .mark::after { content: "\00a0"; }
+  .mark::before {
+    content: ""; position: absolute; left: 0; top: calc(50% - 5.5px); width: 11px; height: 11px;
+    background: var(--panel); border: 1.5px solid var(--c); border-radius: 50%;
+  }
   .s-ci .mark::before { border-radius: 2px; }
   .s-review .mark::before { background: linear-gradient(90deg, var(--c) 50%, var(--panel) 50%); }
   .s-ready .mark::before { border-radius: 2px; background: var(--c); }
@@ -79,73 +97,68 @@
   .s-merged .mark::before { background: var(--c); }
   .s-qa .mark::before { background: var(--c); border-radius: 1px; transform: scale(0.8) rotate(45deg); }
   .s-released .mark::before { background: var(--c); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--c); }
-  .s-closed .mark::before { border-radius: 0; border: 0; height: 1.5px; top: 5px; background: var(--c); }
-  .pr .mark { cursor: help; }
+  .s-closed .mark::before { border-radius: 0; border: 0; height: 1.5px; top: calc(50% - 0.75px); background: var(--c); }
 
-  /* Levels: project (the page head), milestone (a section head with a 1px rule), stack (a named head,
-     indented), PR (a row on a 1px tree guide). Indentation and guides carry the levels; only the
-     "Look at these first" list sits in a box. */
+  /* Section heads: "Look at these first" and each milestone start at the shape column. */
   section, .milestone { margin-top: 44px; }
   h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.005em; }
-  .sub .counts { color: var(--ink); font-weight: 600; }
+  section > h2, .lede { padding-left: var(--x-mark); }
   .lede { margin: 4px 0 14px; color: var(--muted); }
-  .attention .rows { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 16px; }
+  /* The one box on the page. Its edge is a shadow, not a border, so its rows keep the page columns. */
+  .attention .rows { background: var(--panel); box-shadow: 0 0 0 1px var(--line); border-radius: 8px; padding: 4px 0; }
   .attention .pr + .pr { border-top: 1px solid var(--line); }
   .attention.calm .lede { margin-bottom: 0; }
 
-  .milestone > summary {
-    display: flex; align-items: baseline; gap: 14px; cursor: pointer; list-style: none;
-    padding: 0 0 10px 20px; border-bottom: 1px solid var(--line); position: relative;
-  }
+  /* Milestone: the name from the shape column, its stage bar in the title column, counts in the stage column. */
+  .milestone > summary { cursor: pointer; list-style: none; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
   .milestone > summary::-webkit-details-marker { display: none; }
-  .milestone > summary::before {
-    content: ""; position: absolute; left: 2px; top: 9px; width: 6px; height: 6px;
-    border-right: 1px solid var(--muted); border-bottom: 1px solid var(--muted); transform: rotate(-45deg);
-  }
-  .milestone[open] > summary::before { transform: rotate(45deg); top: 6px; }
+  .milestone > summary .chev { grid-column: 1; justify-self: center; align-self: center; width: 7px; height: 7px;
+    border-right: 1px solid var(--muted); border-bottom: 1px solid var(--muted); transform: rotate(-45deg); }
+  .milestone[open] > summary .chev { transform: rotate(45deg) translate(-2px, -2px); }
+  .milestone > summary h2 { grid-column: 2 / 4; }
+  .milestone > summary .mini { grid-column: 4; justify-self: end; }
   .milestone > summary:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 3px; }
-  .milestone .counts { color: var(--muted); font-size: 14px; }
-  .mini { display: flex; gap: 2px; width: 160px; height: 5px; margin-left: auto; align-self: center; }
+  .mini { display: flex; gap: 2px; width: 160px; height: 5px; align-self: center; }
   .mini .seg { border-radius: 2px; background: var(--c); }
 
-  .group { margin: 18px 0 0 20px; }
-  .group h3 { margin: 0 0 4px; font-size: 16px; font-weight: 600; color: var(--ink); }
-  .group h3 .span { font-size: 13px; font-weight: 400; color: var(--muted); margin-left: 6px; }
+  /* Stack: its name from the code column (one step in), its count in the stage column. */
+  .group { margin-top: 16px; }
+  .group h3 { margin: 0 0 2px; font-size: 16px; font-weight: 600; color: var(--ink); }
+  .group h3 .name { grid-column: 3 / 5; }
+  .group h3 .span { grid-column: 5; text-align: right; font-size: 13px; font-weight: 400; color: var(--muted); }
   .g-single h3, .g-integration h3, .g-closed h3 { font-size: 14px; color: var(--muted); }
+  .group h3 a.on { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  .group h3 .span a.on { color: var(--muted); }
 
-  /* Rows */
+  /* PR rows. The tree guide runs through the shape column, so no column moves with depth. */
   .rows { position: relative; margin: 0; padding: 0; list-style: none; }
-  .group .rows { margin-left: 5px; padding-left: 22px; }
-  .tree > .pr::before { content: ""; position: absolute; left: -22px; top: 0; bottom: 0; border-left: 1px solid var(--rail); }
-  .tree > .pr:last-child::before { bottom: auto; height: 17px; }
-  .tree > .pr::after { content: ""; position: absolute; left: -22px; top: 17px; width: 14px; border-top: 1px solid var(--rail); }
-  .pr {
-    position: relative; display: grid; align-items: baseline;
-    grid-template-columns: 11px 4.6em minmax(0, 1fr) auto; column-gap: 10px;
-    padding: 6px 0; padding-left: calc(var(--depth, 0) * 22px);
+  .pr { position: relative; padding: 5px 0; }
+  .tree > .pr::before {
+    content: ""; position: absolute; left: calc(var(--x-mark) + 5px); top: 0; bottom: 0; border-left: 1px solid var(--rail);
   }
-  .pr .mark { align-self: start; margin-top: 6px; }
-  .what { min-width: 0; }
+  .tree > .pr:first-child::before { top: -4px; }
+  .tree > .pr:last-child::before { bottom: auto; height: 16px; }
+  .tree .mark { z-index: 1; }
   /* The code leads the row, set like a Markdown inline code span: monospace, bold, a subtle fill, a small
      radius and a 1px edge. It is the strongest thing on the row and a link; the title after it is quieter. */
+  a.code, .code.none { grid-column: 3; justify-self: start; }
   a.code {
-    justify-self: start; font: 700 13px/1.35 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink);
+    font: 700 13px/1.35 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink);
     background: var(--code-bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px;
     text-decoration: none; white-space: nowrap;
   }
   a.code:hover { border-color: var(--link); color: var(--link); }
+  .what { grid-column: 4; min-width: 0; }
   /* The title is a link too; the tooltips hold the PR number and ticket. */
   a.title { color: var(--muted); font-weight: 400; text-decoration: none; }
   .pr:not(.merged) a.title { color: color-mix(in srgb, var(--ink) 82%, var(--bg)); }
   a.title:hover { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
   .place { color: var(--faint); font-size: 13px; margin-left: 8px; white-space: nowrap; }
-  .group h3 a.on { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
-  .group h3 .span a.on { color: var(--muted); }
-  .stage { color: var(--c); font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
+  .stage { grid-column: 5; color: var(--c); font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
   .stage small { display: block; font-weight: 500; color: var(--faint); font-size: 12px; }
   .s-merged .title, .s-qa .title, .s-released .title, .s-closed .title { color: var(--muted); }
   .s-closed .title { text-decoration: line-through; text-decoration-color: var(--faint); }
-  .blockers { grid-column: 3 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; padding: 0; list-style: none; }
+  .blockers { grid-column: 4 / 6; display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 2px; padding: 0; list-style: none; }
   .blockers li { font-size: 13px; line-height: 1.3; padding: 2px 8px 2px 18px; border-radius: 4px; position: relative; }
   .blockers li::before { content: ""; position: absolute; left: 7px; top: 7px; width: 6px; height: 6px; }
   .blockers .red { color: var(--red); background: var(--red-bg); }
@@ -154,7 +167,7 @@
   .blockers .amber::before { border: 1px solid var(--amber); border-radius: 50%; width: 5px; height: 5px; }
 
   /* Merged is done: dimmed, one low-contrast grey, no colour accents and no blockers, so the eye skips it.
-     The mark keeps its filled shape, only greyed. A stack that is all merged recedes with its header. */
+     The shape keeps its form, only greyed. A stack that is all merged recedes with its head. */
   .pr.merged { --c: var(--faint); }
   .pr.merged .title, .pr.merged .stage { color: var(--faint); font-weight: 500; }
   .pr.merged a.code { color: var(--faint); background: transparent; font-weight: 500; }
@@ -163,15 +176,16 @@
   .milestone.all-merged > summary h2, .milestone.all-merged .counts { color: var(--faint); font-weight: 500; }
   .milestone.all-merged .mini { opacity: 0.45; }
 
-  footer { margin-top: 56px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  footer { margin-top: 56px; padding: 14px 0 0 var(--x-mark); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
   footer p { margin: 4px 0; max-width: 80ch; }
 
   @media (max-width: 720px) {
-    main { padding: 24px 16px 48px; }
+    :root { --gutter: 14px; --stage-w: 84px; --end: 0px; --gap: 8px; }
+    main { padding: 24px 12px 48px; }
     h1 { font-size: 30px; }
     .place { display: block; margin-left: 0; }
     .mini { display: none; }
-    .group { margin-left: 8px; }
+    .stage, .counts, .group h3 .span { white-space: normal; }
   }
   @media print { .theme { display: none; } .group { break-inside: avoid; } }
 </style>

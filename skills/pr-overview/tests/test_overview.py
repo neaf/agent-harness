@@ -209,8 +209,8 @@ class StackTest(unittest.TestCase):
         self.assertEqual(m2[0]["rows"][0]["parent"]["number"], 103)
         # Its base's stack has no name, so the head is named after the base, the ids in the tooltip.
         self.assertEqual(overview.group_title(m2[0]),
-                         'On <a class="on" href="https://example.test/103" title="M1-3, #103">M1-3</a> '
-                         '<span class="span">1 PR</span>')
+                         '<span class="name">On <a class="on" href="https://example.test/103" '
+                         'title="M1-3, #103">M1-3</a></span><span class="span">1 PR</span>')
 
     def test_FR_PRO_03_stack_names_come_from_the_notes_and_carry_up_a_stack(self):
         self.assertEqual(overview.stack_name_of("T-1, #11, base M1-2, backend stack 900"), "Backend")
@@ -224,9 +224,11 @@ class StackTest(unittest.TestCase):
         overview.name_stacks(model)
         names = [g.get("name") for m in model["milestones"] for g in m["groups"]]
         self.assertEqual(names, ["Backend", "Backend", None])
-        self.assertTrue(overview.group_title(model["milestones"][2]["groups"][0]).startswith("Stack "))
+        self.assertTrue(overview.group_title(model["milestones"][2]["groups"][0]).startswith(
+            '<span class="name">Stack</span>'))
         head = overview.group_title(model["milestones"][1]["groups"][0])
-        self.assertTrue(head.startswith('Backend <span class="span">2 PRs, on <a class="on"'), head)
+        self.assertTrue(head.startswith('<span class="name">Backend</span><span class="span">2 PRs, on <a class="on"'),
+                        head)
         self.assertIn('title="M1-2, #102">M1 Backend</a>', head)
         rows = {r["number"]: r for r in model["rows"]}
         self.assertEqual((rows[201]["place"], rows[301]["place"]), ("M2 Backend", "M3 Stack"))
@@ -312,10 +314,10 @@ class PageTest(unittest.TestCase):
                           pr(106, title="[BIL M2-2] Merged", state="MERGED", head="m2-2",
                              events=[{"kind": "base", "previous": "m2-1"}])],
                          {105: detail(run_item("lint", "FAILURE"))})
-        self.assertEqual(text.count('class="pr s-merged merged"'), 3)
+        self.assertEqual(text.count('class="pr grid s-merged merged"'), 3)
         self.assertEqual(text.count('class="group g-stack all-merged"'), 1)  # M1; M2 still has an open PR
         self.assertEqual(text.count('class="group g-stack"'), 1)
-        self.assertIn('class="pr s-ci"', text)
+        self.assertIn('class="pr grid s-ci"', text)
         self.assertIn(".pr.merged .blockers { display: none; }", text)
 
     def test_FR_PRO_07_four_levels_project_milestone_stack_pr(self):
@@ -326,12 +328,13 @@ class PageTest(unittest.TestCase):
                           pr(203, title="[BIL M2-3] Alone", head="m2-3", draft=True)],
                          {201: detail(), 202: detail(), 203: detail()})
         self.assertIn('<span class="counts">3 open, 1 in review, 2 merged</span>', text)  # project
-        self.assertIn('<details class="milestone all-merged"><summary><h2>M1</h2>'
-                      '<span class="counts">0 open, 0 in review, 2 merged</span>', text)  # collapsed
-        self.assertIn('<details class="milestone" open><summary><h2>M2</h2>'
-                      '<span class="counts">3 open, 1 in review, 0 merged</span>', text)
+        m1 = re.search(r'<details class="milestone all-merged"><summary class="grid">.*?</summary>', text).group(0)
+        self.assertIn("<h2>M1</h2>", m1)  # collapsed, with its counts
+        self.assertIn('<span class="counts">0 open, 0 in review, 2 merged</span>', m1)
+        m2 = re.search(r'<details class="milestone" open><summary class="grid">.*?</summary>', text).group(0)
+        self.assertIn('<span class="counts">3 open, 1 in review, 0 merged</span>', m2)
         self.assertEqual(text.count('<ul class="rows tree">'), 2)  # one per stack
-        self.assertIn("<h3>Not stacked</h3>", text)
+        self.assertIn('<h3 class="grid"><span class="name">Not stacked</span></h3>', text)
         # The full code leads every row, in the tree and in "Look at these first", as a link; none without a prefix.
         rows = {r["number"]: r for r in overview.build(
             [pr(201, title="[BIL M2-1] Open", head="m2-1"), pr(9, title="No prefix")], {}, {}, ({}, {}), "main")["rows"]}
@@ -344,10 +347,12 @@ class PageTest(unittest.TestCase):
         self.assertIn("font: 700 13px/1.35 ui-monospace", text)  # bold monospace, like an inline code span
         self.assertIn(".pr.merged a.code {", text)
         tree = text.split("</section>", 1)[1]  # past "Look at these first"
-        row = re.search(r'<li class="pr s-review".*?</li>', tree).group(0)
-        self.assertEqual(re.findall(r'class="(mark|title|stage)"', row), ["mark", "title", "stage"])
+        row = re.search(r'<li class="pr grid s-review".*?</li>', tree).group(0)
+        self.assertEqual(re.findall(r'class="(mark|code|title|stage)"', row), ["mark", "code", "title", "stage"])
         self.assertNotIn("place", row)  # the headings give the place in the tree
-        self.assertIn('<h3>Stack <span class="span">2 PRs</span></h3>', text)  # no ids in a stack head
+        self.assertIn('<h3 class="grid"><span class="name">Stack</span><span class="span">2 PRs</span></h3>',
+                      text)  # no ids in a stack head
+        self.assertIn('<div class="trackrow grid">', text)  # the project counts share the grid too
 
     def test_FR_PRO_07_nothing_in_the_way(self):
         self.assertIn("Nothing in the way", self.page([pr(102, state="MERGED")]))

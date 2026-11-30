@@ -46,7 +46,7 @@ Nothing has to be written for the report. It uses what already exists, in this o
 
 ## What the report shows
 
-The list reads as four nested levels, each with one look. Indentation and 1px tree guides carry the levels, not boxes in boxes:
+The list reads as four nested levels, each with one look. Headings and a 1px tree guide carry the levels, not boxes in boxes. The whole page shares one column grid, so the stage shape, code, title, stage word and blocker chips start at the same x in every section and at every depth. Counts sit in the stage-word column, and everything on a row shares one baseline:
 
 1. **Project:** the page title, with one line of counts: `N open, N in review, N merged`. QA integration and closed PRs are not counted. Under it is the stage bar alone, with no legend. Each segment's native tooltip gives its count ("15 drafts", "1 in review"), and a stage with no PRs draws nothing.
 2. **Milestone:** `M0`, `M1`, ... as section heads, PRs with none last, each with the same counts and a small stage bar. A milestone whose PRs are all merged is dimmed and collapsed to its head line; a click opens it.

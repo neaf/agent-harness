@@ -455,7 +455,7 @@ def render_row(row, attention_view=False):
     depth = 0 if attention_view else row.get("depth", 0)
     place = f' <span class="place">{e(row["place"])}</span>' if attention_view and row.get("place") else ""
     return (
-        f'<li class="pr s-{stage}{" merged" if stage in MERGED_STAGES else ""}" style="--depth:{depth}">'
+        f'<li class="pr grid s-{stage}{" merged" if stage in MERGED_STAGES else ""}" data-depth="{depth}">'
         f'<span class="mark" title="{e(STAGE_LABEL[stage])}" aria-hidden="true"></span>'
         # The code first, like a Markdown inline code span, and the strongest thing on the row; also a link.
         + (pr_link(row, text=ref(row), cls="code") if ref(row) else '<span class="code none"></span>') +
@@ -510,18 +510,19 @@ def group_title(group):
     """The stack level's head: its name, then its prefix range and what it sits on, quieter."""
     rows = group["rows"]
     if group["kind"] != "stack":
-        return {"single": "Not stacked", "integration": "QA integration, never merged",
+        name = {"single": "Not stacked", "integration": "QA integration, never merged",
                 "closed": "Closed or replaced"}[group["kind"]]
-    # No ids in the head: a count, and what it sits on as a link whose tooltip holds the ids.
+        return f'<span class="name">{name}</span>'
+    # No ids in the head: a count (in the stage-word column), and what it sits on as a link.
     n = len(rows)
     span = f"{n} PR{'s' if n != 1 else ''}"
     parent = rows[0]["parent"]
+    name = e(head_name(group))
     if parent is not None and group.get("name"):
         span += f', on {pr_link(parent, text=parent.get("place") or parent["title"], cls="on")}'
     elif parent is not None:  # named after its base: the name is the link
-        return (f'On {pr_link(parent, text=head_name(group)[3:], cls="on")} '
-                f'<span class="span">{span}</span>')
-    return f'{e(head_name(group))} <span class="span">{span}</span>'
+        name = f'On {pr_link(parent, text=head_name(group)[3:], cls="on")}'
+    return f'<span class="name">{name}</span><span class="span">{span}</span>'
 
 
 SEGMENT_TIP = {"draft": ("draft", "drafts"), "ci": ("in CI", "in CI"), "review": ("in review", "in review"),
@@ -578,17 +579,19 @@ def render(model, meta):
             all_merged = all(r["stage"] in MERGED_STAGES for r in group["rows"])
             groups_html.append(
                 f'<div class="group g-{group["kind"]}{" all-merged" if all_merged else ""}">'
-                f'<h3>{group_title(group)}</h3>'
+                f'<h3 class="grid">{group_title(group)}</h3>'
                 f'<ul class="rows{" tree" if group["kind"] == "stack" else ""}">{items}</ul></div>')
         parts.append(
             f'<details class="milestone{" all-merged" if settled else ""}"{"" if settled else " open"}>'
-            f'<summary><h2>{e(name)}</h2><span class="counts">{level_counts(ms_rows)}</span>'
-            f'{mini(counts(ms_rows))}</summary>{"".join(groups_html)}</details>')
+            f'<summary class="grid"><span class="chev" aria-hidden="true"></span><h2>{e(name)}</h2>'
+            f'{mini(counts(ms_rows))}<span class="counts">{level_counts(ms_rows)}</span>'
+            f'</summary>{"".join(groups_html)}</details>')
     unknown = [STAGE_LABEL[k] for k in KNOWN_ONLY_FROM_NOTES if k not in known]
     notes_line = (f'{" and ".join(unknown)}: GitHub does not know these. Mark them in the notes table status '
                   f'or in <code>{GROUPING}</code> beside this file.') if unknown else ""
     integration = sum(1 for r in rows if r["integration"])
-    sub = (f'<span class="counts">{level_counts(rows)}</span><br>{len(rows) - integration} pull requests'
+    track = f'<div class="trackrow grid">{track}<span class="counts">{level_counts(rows)}</span></div>'
+    sub = (f'{len(rows) - integration} pull requests'
            + (f' and {integration} QA integration PR{"s" if integration != 1 else ""}' if integration else "")
            + f' in <a href="https://github.com/{e(meta["repo"])}">{e(meta["repo"])}</a>, read {e(meta["when"])}')
     page = TEMPLATE.read_text()

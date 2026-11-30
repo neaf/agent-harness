@@ -202,6 +202,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-FW-01..13 | C7 on C4 |
 | FR-FW-14, -15 | P6 |
 | FR-PRO-01..09 | C14 on C4, C5, C6 |
+| FR-PRO-12 | C14 `page.html` (the shared grid); measured with C13's shell finder |
 | FR-PRO-10 | P13 |
 | FR-QA-01..08, -10..-15 | P9 |
 | FR-QA-09 | C12 on C6 |
@@ -235,6 +236,6 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | `skills/attack-plan-create/tests/` | C8, C9 |
 | `skills/attack-plan-milestone-execute/tests/` | C10 on temp repositories, C11 with a fake `gh`, the skill text rules |
 | `skills/feedback-watch/tests/` | C7 with fake snapshots and commands |
-| `skills/pr-overview/tests/` | C14 with a fake `Gh` and invented PRs; the exclude rule in a temp git repository under a throwaway `HOME`; the skill text |
+| `skills/pr-overview/tests/` | C14 with a fake `Gh` and invented PRs; the exclude rule in a temp git repository under a throwaway `HOME`; the skill text; the column grid and row baselines measured in the page through the Chrome headless shell (C13's `find_chrome`, `run`), skipped without one |
 | `skills/qa-session/tests/` | C12 |
 | `skills/storyboard/tests/` | C13 with a fake Chrome; the skeleton through the real shell when one is installed |
