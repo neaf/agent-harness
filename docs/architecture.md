@@ -62,7 +62,7 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 | C11 | `skills/attack-plan-milestone-execute/scripts/review_threads.py` | `list` the unresolved threads of a PR set with who started them (bot or human); `resolve` and `reply` only on threads a bot started. GitHub through C4. |
 | C12 | `skills/qa-session/scripts/check_page.py` | The mechanical rules of the QA page. Headings and fences through C6. |
 | C13 | `skills/storyboard/scripts/shoot.py` | Chrome headless shell adapter and screenshot CLI: find the shell (never a browser app), dump the DOM for `data-h`, shoot each theme. Pure parts (`find_chrome`, `page_url`, `shot_height`) apart from the subprocess calls. It stays in storyboard until a second skill needs a browser. |
-| C14 | `skills/pr-overview/scripts/overview.py` (+ `page.html`, the page template) | Pure parts: notes tables (through C6 headings), the grouping file, title prefixes, stage, blockers, stack links, the metro-map layout and its SVG (`map_layout`, `render_map`), the page. Then the run: collect through C4, render, write, add the private exclude through C5. Reads GitHub only. |
+| C14 | `skills/pr-overview/scripts/overview.py` (+ `page.html`, the page template) | Pure parts: notes tables (through C6 headings), the grouping file, title prefixes, stage, blockers, stack links, the page. Then the run: collect through C4, render, write, add the private exclude through C5. Reads GitHub only. |
 
 ### Prompt
 
@@ -201,7 +201,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-APE-09, -15 | P8 review pass, C11 on C4 |
 | FR-FW-01..13 | C7 on C4 |
 | FR-FW-14, -15 | P6 |
-| FR-PRO-01..09, -11 | C14 on C4, C5, C6 |
+| FR-PRO-01..09 | C14 on C4, C5, C6 |
 | FR-PRO-10 | P13 |
 | FR-QA-01..08, -10..-15 | P9 |
 | FR-QA-09 | C12 on C6 |
