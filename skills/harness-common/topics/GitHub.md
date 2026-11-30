@@ -87,7 +87,15 @@ Code: `github.py` `REVIEWS`, `THREADS`, `THREAD`, `actor`, `review_item`, `threa
 - Symptom: a reviewer given as `claude[bot]` never counts as having reviewed.
 - Cause: REST names a bot `claude[bot]`, GraphQL names it `claude`. Users copy the `[bot]` form into `--reviewer`.
 - Workaround: compare logins lowercased, with a trailing `[bot]` stripped.
-- Code: `watch.py` `normalize_login`. Tests: `test_watch.py` `test_reviewer_match_ignores_the_bot_suffix`, `test_reviewer_match_ignores_case`.
+- Code: `github.py` `normalize_login` (used by `watch.py`). Tests: `test_watch.py` `test_reviewer_match_ignores_the_bot_suffix`, `test_reviewer_match_ignores_case`.
+
+### Quirk: author notes are threads too
+
+- Symptom: a PR reads as having open review threads from people, and a watcher never reaches `ALL DONE`, though no reviewer asked for anything.
+- Cause: a PR's author can leave review comments on their own diff as notes for the reviewers. GitHub stores each as a `PullRequestReviewThread` like any other, unresolved until someone resolves it.
+- Workaround: a thread whose first comment's author is the PR's `author.login` is an author note. It is not counted as open, is no blocker and is not a human thread. Logins compare lowercased with a trailing `[bot]` stripped, and an unknown author counts every thread. `PullRequest.author` is an `Actor` (schema), read in the snapshot and in the overview list.
+- Source: the user, 2026-11-30, on a PR whose two open "threads" were the author's notes. GraphQL schema, `PullRequest.author`.
+- Code: `github.py` `is_author_note`, `open_threads`; `watch.py` `pr_state`; `overview.py` `blockers`. Tests: `test_github.py` `test_FR_FW_16_a_thread_the_pr_author_started_is_a_note_not_an_open_thread`, `test_watch.py` `test_FR_FW_16_the_pr_authors_own_threads_are_notes_and_not_counted`, `test_overview.py` `test_FR_PRO_06_the_authors_own_threads_are_notes_not_blockers`.
 
 ### Quirk: lists stop at 100
 

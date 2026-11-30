@@ -277,13 +277,26 @@ class OverviewTest(unittest.TestCase):
                 {"isResolved": True, "comments": {"nodes": [{"author": None}]}}]},
             timelineItems={"nodes": [{"__typename": "BaseRefChangedEvent", "previousRefName": "b2", "createdAt": "t1"},
                                      {"__typename": "RemovedFromMergeQueueEvent", "reason": "MANUAL", "createdAt": "t2"}]})
-        item = github.overview_item(node)
+        item = github.overview_item(dict(node, author={"login": "dev"}))
         self.assertEqual(item["requested"], ["ana", "core"])
-        self.assertEqual(item["threads"], [{"resolved": False, "is_bot": True}, {"resolved": True, "is_bot": False}])
+        self.assertEqual(item["author"], "dev")
+        self.assertEqual(item["threads"], [{"login": "rev", "is_bot": True, "resolved": False},
+                                           {"login": "ghost", "is_bot": False, "resolved": True}])
         self.assertTrue(item["threads_partial"])
         self.assertEqual([e["kind"] for e in item["events"]], ["base", "unqueued"])
         self.assertEqual(item["events"][0]["previous"], "b2")
         self.assertEqual(item["queue"]["position"], 2)
+
+    def test_FR_FW_16_a_thread_the_pr_author_started_is_a_note_not_an_open_thread(self):
+        threads = [{"login": "Dev", "is_bot": False, "resolved": False},     # the author's note
+                   {"login": "ana", "is_bot": False, "resolved": False},     # a reviewer
+                   {"login": "rev", "is_bot": True, "resolved": False},      # a review bot
+                   {"login": "ana", "is_bot": False, "resolved": True}]
+        self.assertEqual([t["login"] for t in github.open_threads(threads, "dev")], ["ana", "rev"])
+        self.assertTrue(github.is_author_note({"login": "helper[bot]"}, "helper"))  # a bot that opened the PR
+        self.assertEqual(len(github.open_threads(threads, None)), 3)  # author unknown: every thread counts
+        self.assertIn("author { login }", github.snapshot_query(["threads"]))
+        self.assertIn("author { login }", github.OVERVIEW_PR)
 
     def test_FR_PRO_04_an_unknown_number_is_reported_and_the_rest_kept(self):
         error = GhError("GraphQL: Could not resolve to a PullRequest with the number of 9.")

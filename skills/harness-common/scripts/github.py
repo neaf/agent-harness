@@ -38,7 +38,7 @@ RESOLVE = ("mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) "
 LIST_PAGE = 50
 DETAIL_CHUNK = 6
 OVERVIEW_PR = """
-      number title url state isDraft baseRefName headRefName mergedAt reviewDecision
+      number title url state isDraft baseRefName headRefName mergedAt reviewDecision author { login }
       mergeQueueEntry { state position }
       reviewRequests(first: 20) { nodes { requestedReviewer { __typename
         ... on User { login } ... on Team { slug } ... on Bot { login } ... on Mannequin { login } } } }
@@ -91,8 +91,9 @@ def overview_item(node):
         "state": node["state"], "draft": bool(node.get("isDraft")), "base": node.get("baseRefName"),
         "head": node.get("headRefName"), "merged_at": node.get("mergedAt"),
         "review_decision": node.get("reviewDecision"), "queue": node.get("mergeQueueEntry"),
-        "requested": requests, "events": events,
-        "threads": [{"resolved": t["isResolved"], "is_bot": actor(((t.get("comments") or {}).get("nodes") or [{}])[0])[1]}
+        "requested": requests, "events": events, "author": (node.get("author") or {}).get("login"),
+        "threads": [dict(zip(("login", "is_bot"), actor(((t.get("comments") or {}).get("nodes") or [{}])[0])),
+                         resolved=t["isResolved"])
                     for t in threads.get("nodes") or []],
         "threads_partial": bool((threads.get("pageInfo") or {}).get("hasNextPage")),
     }
@@ -128,7 +129,7 @@ def snapshot_query(parts):
     variables = "$owner: String!, $name: String!, $number: Int!, " + ", ".join(f"${p}: String" for p in parts)
     body = "".join(PARTS[p] for p in parts)
     return (f"query({variables}) {{ repository(owner: $owner, name: $name) {{ pullRequest(number: $number) {{\n"
-            f"      state headRefOid{body}\n    }} }} }}")
+            f"      state headRefOid author {{ login }}{body}\n    }} }} }}")
 
 
 def actor(node):
@@ -202,6 +203,23 @@ def checks(rollup):
     return pending, sorted(failing)
 
 
+def normalize_login(login):
+    """REST names a bot `claude[bot]`, GraphQL `claude` (topics/GitHub.md)."""
+    login = (login or "").lower()
+    return login[: -len("[bot]")] if login.endswith("[bot]") else login
+
+
+def is_author_note(thread, pr_author):
+    """A thread the PR's own author started: a note for the reviewers, nothing to act on
+    (topics/GitHub.md "Author notes are threads too"). Shared by feedback-watch and pr-overview."""
+    return bool(pr_author) and normalize_login(thread.get("login")) == normalize_login(pr_author)
+
+
+def open_threads(threads, pr_author):
+    """The unresolved threads someone other than the PR's author started, a person or a bot."""
+    return [t for t in threads if not t["resolved"] and not is_author_note(t, pr_author)]
+
+
 def review_item(node):
     login, is_bot = actor(node)
     return {"login": login, "is_bot": is_bot, "state": node["state"], "commit": (node.get("commit") or {}).get("oid")}
@@ -250,7 +268,7 @@ class Gh:
         owner, _, name = repo.partition("/")
         cursors = {part: None for part in PARTS}
         items = {part: [] for part in PARTS}
-        state = head = None
+        state = head = author = None
         while cursors is not None:
             data = self.graphql(snapshot_query(list(cursors)), owner=owner, name=name, number=number, **cursors)
             try:
@@ -260,6 +278,7 @@ class Gh:
                 if head is not None and pr["headRefOid"] != head:
                     raise GhError(f"#{number} head moved while its pages were read")
                 state, head = pr["state"], pr["headRefOid"]
+                author = (pr.get("author") or {}).get("login")
                 more = {}
                 for part in cursors:
                     connection = self.connection(pr, part, head, number)
@@ -270,7 +289,7 @@ class Gh:
                 raise GhError(f"unexpected GraphQL answer for #{number}: missing {error}") from None
             cursors = more or None
         return {
-            "state": state, "head": head,
+            "state": state, "head": head, "author": author,
             "rollup": [check_item(n) for n in items["checks"]],
             "reviews": [review_item(n) for n in items["reviews"]],
             "threads": [thread_item(n) for n in items["threads"]],

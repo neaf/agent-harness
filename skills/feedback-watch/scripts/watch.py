@@ -17,8 +17,8 @@ from pathlib import Path
 
 # -I drops the script's folder from sys.path; resolve() follows the skill link (topics/macOS Python.md).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness-common" / "scripts"))
-# The check rules are shared with pr-overview, so they live in the adapter (topics/GitHub.md "Check rollup").
-from github import Gh, GhError, checks, latest_checks  # noqa: E402,F401
+# The check and thread rules are shared with pr-overview, so they live in the adapter (topics/GitHub.md).
+from github import Gh, GhError, checks, latest_checks, normalize_login, open_threads  # noqa: E402,F401
 
 SKIP_DIRS = {
     ".git", ".ai-notes", ".attack-plan", ".rearch", ".venv", "venv", "node_modules", "__pycache__", ".tox",
@@ -34,12 +34,6 @@ TAIL_LINES = 15
 LABEL_WIDTH = 70
 
 
-def normalize_login(login):
-    """REST names a bot `claude[bot]`, GraphQL `claude` (topics/GitHub.md)."""
-    login = (login or "").lower()
-    return login[: -len("[bot]")] if login.endswith("[bot]") else login
-
-
 def pr_state(snap, reviewers, allow_no_checks=False):
     """The compared state of one open PR from a github.Gh snapshot."""
     head, rollup = snap["head"], snap["rollup"]
@@ -49,14 +43,15 @@ def pr_state(snap, reviewers, allow_no_checks=False):
         normalize_login(review["login"])
         for review in snap["reviews"] if review["commit"] == head and review["state"] in REVIEWED_STATES
     }
-    open_threads = [thread for thread in snap["threads"] if not thread["resolved"]]
+    # A thread the PR's author started is a note for reviewers, not feedback to act on.
+    unresolved = open_threads(snap["threads"], snap.get("author"))
     return {
         "sha": head[:7],
         "pending": pending,
         "failing": failing,
         "missing": [login for login in reviewers if normalize_login(login) not in reviewed],
-        "unresolved": len(open_threads),
-        "human": sum(1 for thread in open_threads if not thread["is_bot"]),
+        "unresolved": len(unresolved),
+        "human": sum(1 for thread in unresolved if not thread["is_bot"]),
     }
 
 

@@ -129,6 +129,14 @@ class PrStateTest(unittest.TestCase):
         state = watch.pr_state(snap(run("test"), threads=threads), [])
         self.assertEqual((state["unresolved"], state["human"]), (2, 1))
 
+    def test_FR_FW_16_the_pr_authors_own_threads_are_notes_and_not_counted(self):
+        note = dict(thread(False, is_bot=False), login="Dev")
+        threads = [note, note, thread(False, is_bot=False), thread(False)]
+        state = watch.pr_state(dict(snap(run("test"), threads=threads), author="dev"), [])
+        self.assertEqual((state["unresolved"], state["human"]), (2, 1))
+        only_notes = watch.pr_state(dict(snap(run("test"), threads=[note]), author="dev"), [])
+        self.assertTrue(watch.is_done(only_notes))  # notes alone never hold the watcher open
+
     def test_sha_is_short(self):
         self.assertEqual(watch.pr_state(snap(), [])["sha"], HEAD[:7])
 

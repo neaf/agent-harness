@@ -183,6 +183,16 @@ class BlockerTest(unittest.TestCase):
         bot = {"resolved": False, "is_bot": True}
         self.assertEqual(self.texts(pr(1, threads=[bot]), detail()), [("amber", "1 open review thread (from bots)")])
 
+    def test_FR_PRO_06_the_authors_own_threads_are_notes_not_blockers(self):
+        note = {"login": "dev", "resolved": False, "is_bot": False}
+        reviewer = {"login": "ana", "resolved": False, "is_bot": False}
+        item = dict(pr(1, threads=[note, note]), author="dev")
+        self.assertEqual(self.texts(item, detail()), [])
+        self.assertEqual(overview.attention([dict(overview.build([item], {1: detail()}, {}, ({}, {}), "main")
+                                                  ["rows"][0])]), [])  # so not in "Look at these first"
+        item = dict(pr(1, threads=[note, reviewer]), author="dev")
+        self.assertEqual(self.texts(item, detail()), [("amber", "1 open review thread (from people)")])
+
 
 class StackTest(unittest.TestCase):
     """FR-PRO-03: milestones, stacks and merge order."""

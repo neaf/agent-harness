@@ -18,7 +18,7 @@ from pathlib import Path
 
 # -I drops the script's folder from sys.path; resolve() follows the skill link (topics/macOS Python.md).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness-common" / "scripts"))
-from github import Gh, GhError, checks  # noqa: E402
+from github import Gh, GhError, checks, open_threads  # noqa: E402
 from git import Git, GitError  # noqa: E402
 from markdown import headings, split  # noqa: E402
 
@@ -255,12 +255,13 @@ def blockers(pr, detail):
     if not pr["queue"] and last_queue and last_queue["kind"] == "unqueued" and last_queue.get("reason") != "merged":
         reason = (last_queue.get("reason") or "").replace("_", " ").lower()
         found.append(("red", "removed from the merge queue" + (f": {reason}" if reason else "")))
-    open_threads = [t for t in pr["threads"] if not t["resolved"]]
-    if open_threads:
-        human = sum(1 for t in open_threads if not t["is_bot"])
+    # Threads the PR's author started are notes for reviewers: never a blocker (github.open_threads).
+    unresolved = open_threads(pr["threads"], pr.get("author"))
+    if unresolved:
+        human = sum(1 for t in unresolved if not t["is_bot"])
         more = "+" if pr.get("threads_partial") else ""
-        found.append(("amber", f"{len(open_threads)}{more} open review thread{'s' if len(open_threads) != 1 else ''}"
-                      + (f" ({human} from people)" if human and human != len(open_threads) else
+        found.append(("amber", f"{len(unresolved)}{more} open review thread{'s' if len(unresolved) != 1 else ''}"
+                      + (f" ({human} from people)" if human and human != len(unresolved) else
                          " (from people)" if human else " (from bots)")))
     if pr["requested"]:
         found.append(("amber", "waiting for review: " + ", ".join(pr["requested"])))
