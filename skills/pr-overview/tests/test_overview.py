@@ -177,6 +177,18 @@ class CategoryTest(unittest.TestCase):
         self.assertEqual(self.cat(pr(1), detail(RUNNING)), ("running", "tests"))
         rerun = dict(RED, startedAt="2026-11-20T09:00:00Z")
         self.assertEqual(self.cat(pr(1), detail(rerun, RUNNING | {"name": "lint"}))[0], "running")  # flaky: a rerun runs
+        # Any check not finished runs, on a draft too: queued, pending, a status still expected, a bot review.
+        for unfinished in (run_item("tests", None, "QUEUED"), run_item("tests", None, "PENDING"),
+                           run_item("tests", None, "WAITING"), {"context": "tests", "state": "PENDING"},
+                           {"context": "tests", "state": "EXPECTED"}):
+            with self.subTest(unfinished=unfinished):
+                self.assertEqual(self.cat(pr(1, draft=True), detail(unfinished)), ("running", "tests"))
+        self.assertEqual(self.cat(pr(1, draft=True), detail(RUNNING, run_item("review-bot", None, "IN_PROGRESS"))),
+                         ("running", "2 checks"))
+        qa = pr(6, title="[BIL M1-QA] Do not merge: review app", draft=True)
+        self.assertEqual(self.cat(qa, detail(RUNNING)), ("running", "tests"))
+        # Finished checks never move.
+        self.assertEqual(self.cat(pr(1, draft=True), detail(RED))[0], "draft")
         self.assertEqual(overview.ordinal(1), "1st")
         self.assertEqual(overview.ordinal(13), "13th")
 
@@ -185,7 +197,6 @@ class CategoryTest(unittest.TestCase):
         below = pr(1, head="bil-1")
         self.assertEqual(self.cat(pr(2, base="bil-1", decision="APPROVED"), others=[below]), ("waiting", "on M1-1"))
         self.assertEqual(self.cat(pr(1, draft=True), detail(RED)), ("draft", ""))  # red CI on a draft is not yours
-        self.assertEqual(self.cat(pr(1, draft=True), detail(RUNNING)), ("draft", ""))
         # A green draft is yours only as the lowest open PR of its stack.
         self.assertEqual(self.cat(pr(2, base="bil-1", draft=True), others=[below]), ("draft", ""))
         merged_below = pr(1, head="bil-1", state="MERGED")

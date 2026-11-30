@@ -307,6 +307,12 @@ def running_checks(rollup):
     return names
 
 
+def running_reason(rollup):
+    """`tests`, or `3 checks`: the reason line under Running."""
+    names = running_checks(rollup)
+    return names[0] if len(names) == 1 else f"{len(names)} checks"
+
+
 def category(row, detail):
     """(category, reason line): what the PR asks of you, one per PR, the first that applies wins
     (storyboard-states.html, option C, decided 2026-11-30).
@@ -315,8 +321,8 @@ def category(row, detail):
              queue, red CI out of draft; approved (or no review required) with green checks, out of the queue,
              not on an open PR ("queue it"); a draft with green checks, nothing running, no open thread, that is
              the lowest open PR of its stack ("mark it ready"). Red CI on a draft is not yours: the agent on the draft fixes it.
-    running: in the merge queue, or a check still running (a review bot's included). A rerun of a red check is
-             running: flaky red is never guessed.
+    running: in the merge queue, or any check not finished (queued, pending, expected, in progress; a review
+             bot's included), on a draft too. A rerun of a red check is running: flaky red is never guessed.
     waiting: reviewers requested and not answered, or sitting on a PR below that is still open.
     draft:   any other draft. merged / closed: done.
     """
@@ -329,8 +335,8 @@ def category(row, detail):
         pending, failing = checks(rollup)
         if (detail and detail.get("merge_state") == "DIRTY") or (failing and not row["draft"]):
             return "needs", ""
-        # A QA deploy counts as running only when it shows as a check.
-        return ("running", (running_checks(rollup) or [""])[0]) if pending and not row["draft"] else ("draft", "")
+        # A QA deploy counts as running only when it shows as a check; a draft's checks run too.
+        return ("running", running_reason(rollup)) if pending else ("draft", "")
     pending, failing = checks(rollup)
     draft = row["draft"]
     others = open_threads(row["threads"], row.get("author"))
@@ -341,9 +347,8 @@ def category(row, detail):
     if row["queue"]:
         position = row["queue"].get("position")
         return "running", f"merge queue, {ordinal(position)}" if position else "merge queue"
-    if pending:
-        names = running_checks(rollup)
-        return ("running", names[0] if len(names) == 1 else f"{len(names)} checks") if not draft else ("draft", "")
+    if pending:  # any check not finished (queued, pending, in progress, a review bot's), on a draft too
+        return "running", running_reason(rollup)
     if draft:
         # A green draft is yours only as the lowest open PR of its stack: everything below it merged.
         below = row.get("parent")

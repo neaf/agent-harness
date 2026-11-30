@@ -60,9 +60,9 @@ One status word per PR, the first that applies, as decided in [`storyboard-state
 | Word | Look | When | Reason line |
 |---|---|---|---|
 | Needs you | red and bold, the only loud word; the word is the one signal, with no edge on the card | a review thread from anyone but the PR's author (people or bots), changes requested, a conflict, removed from the merge queue, red CI out of draft; approved (or no review required) with green checks, out of the queue and not on an open PR; a draft with green checks, nothing running and no open thread that is the lowest open PR of its stack (everything below it merged); any other draft reads Draft | `queue it` or `mark it ready` when no chip says why |
-| Running | muted, after a slowly turning ring, the one thing on the page that moves (linear, forever, still under reduced motion) | in the merge queue; a check still running, a review bot's included; a QA deploy only when it shows as a check | `merge queue, 2nd`, or the running check |
+| Running | muted, after a slowly turning ring, the one thing on the page that moves (linear, forever, still under reduced motion) | in the merge queue; any check not finished (queued, waiting, pending, expected, in progress), a review bot's included, on drafts and QA integration PRs too; a QA deploy only when it shows as a check. Motion means something actually runs; nothing else moves and the page never reloads itself | `merge queue, 2nd`, the running check, or `3 checks` |
 | Waiting | quiet | reviewers requested and not answered; approved but on a PR below that is still open | `review by ana`, `on M1-3` |
-| Draft | quiet | any other draft, red CI included: the agent working the draft fixes it | none |
+| Draft | quiet | any other draft with nothing running, red CI included: the agent working the draft fixes it | none |
 | Merged | dimmed | merged, on QA, released; closed rows read Closed with their reason | none |
 
 Flaky CI is never guessed: red is red, and once rerun the check is running, so the PR is Running. A QA integration PR is never "queue it" or "mark it ready": only a conflict or red CI out of draft makes it Needs you. Scan the page for the red words and edges.
