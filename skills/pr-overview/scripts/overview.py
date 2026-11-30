@@ -37,6 +37,8 @@ KNOWN_ONLY_FROM_NOTES = ("qa", "released")
 PREFIX = re.compile(r"\bM(\d+)-([A-Za-z0-9]+)\b")
 TITLE_PREFIX = re.compile(r"^\s*\[([^\]]*)\]\s*")
 PR_REF = re.compile(r"#(\d{1,9})\b")
+BASE_NOTE = re.compile(r"\bbase\s+(#\d+|M\d+-[A-Za-z0-9]+\b|`[^`]+`|[A-Za-z0-9][\w./-]*[\w/])")
+STACK_NOTE = re.compile(r"\bstack\s+#?(\d+)\b")
 TICKET = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b")  # tracker ids such as ABC-12; other notes text is not shown
 SHARD = re.compile(r"^(.*?)\s*\((\d+)\)$")
 
@@ -66,14 +68,32 @@ def table_rows(lines):
 
 
 def start_here_lines(lines):
-    """The lines of every section whose heading says "start here", else every line."""
+    """(lines of every section whose heading says "start here", the other lines). With no such section,
+    every line is in the first part."""
     found = headings(lines)
-    picked = []
+    inside = set()
     for position, (start, level, title) in enumerate(found):
         if "start here" in title.lower():
             end = next((i for i, lvl, _ in found[position + 1:] if lvl <= level), len(lines))
-            picked += lines[start:end]
-    return picked or lines
+            inside.update(range(start, end))
+    if not inside:
+        return lines, []
+    return ([line for i, line in enumerate(lines) if i in inside],
+            [line if i not in inside else "" for i, line in enumerate(lines)])
+
+
+def parse_base(text):
+    """A base named in notes: a PR number (int), a prefix ("M1-2" as ("M1", "2")), a branch (str), or None."""
+    text = (text or "").strip().strip("`").strip()
+    if not text:
+        return None
+    number = PR_REF.match(text)
+    if number:
+        return int(number.group(1))
+    prefix = PREFIX.fullmatch(text)
+    if prefix:
+        return (f"M{prefix.group(1)}", prefix.group(2))
+    return text
 
 
 def column(header, cells, *names):
@@ -84,27 +104,41 @@ def column(header, cells, *names):
 
 
 def parse_notes(text):
-    """{number: {prefix, ticket, base, status}} from the README tables (attack-plan-milestone-execute layout:
-    prefix, PR, ticket, branch, base, status). Each row gives one PR: the first `#N` of its PR column, else of
-    the first cell that holds one. The first row naming a PR wins."""
+    """{number: {prefix, ticket, base, stack, status, primary}} from the README tables
+    (attack-plan-milestone-execute layout: prefix, PR, ticket, branch, base, status).
+
+    Each row gives one PR: the first `#N` of its PR column, else of the first cell that holds one. The base is
+    the base column, else a "base <M1-2 | #N | branch>" note in any cell; the stack is a "stack <id>" note.
+    Rows under a "start here" heading come first and name the PRs (`primary`); rows of the other tables only
+    fill fields those left empty, so an older workstream table still gives the stack of a merged PR.
+    """
     notes = {}
-    for header, cells in table_rows(start_here_lines(split(text))):
-        pr_cell = column(header, cells, "pr", "pull request")
-        match = PR_REF.search(pr_cell) or next((m for m in map(PR_REF.search, cells) if m), None)
-        if not match:
-            continue
-        number = int(match.group(1))
-        if number in notes:
-            continue
-        prefix = next((m for m in map(PREFIX.search, cells) if m), None)
-        base = column(header, cells, "base")
-        base_pr = PR_REF.search(base)
-        notes[number] = {
-            "prefix": prefix and (f"M{prefix.group(1)}", prefix.group(2)),
-            "ticket": column(header, cells, "ticket").strip("` ") or None,
-            "base": int(base_pr.group(1)) if base_pr else (base.strip("` ") or None),
-            "status": column(header, cells, "status", "state"),
-        }
+    first, rest = start_here_lines(split(text))
+    for primary, lines in ((True, first), (False, rest)):
+        for header, cells in table_rows(lines):
+            pr_cell = column(header, cells, "pr", "pull request")
+            match = PR_REF.search(pr_cell) or next((m for m in map(PR_REF.search, cells) if m), None)
+            if not match:
+                continue
+            number = int(match.group(1))
+            prefix = next((m for m in map(PREFIX.search, cells) if m), None)
+            base = parse_base(column(header, cells, "base"))
+            if base is None:
+                said = next((m for m in map(BASE_NOTE.search, cells) if m), None)
+                base = parse_base(said.group(1)) if said else None
+            stack = next((m.group(1) for m in map(STACK_NOTE.search, cells) if m), None)
+            fields = {
+                "prefix": prefix and (f"M{prefix.group(1)}", prefix.group(2)),
+                "ticket": column(header, cells, "ticket").strip("` ") or None,
+                "base": base, "stack": stack,
+                "status": column(header, cells, "status", "state") or None,
+            }
+            if number not in notes:
+                notes[number] = dict(fields, primary=primary)
+            else:
+                for key, value in fields.items():
+                    if notes[number].get(key) is None:
+                        notes[number][key] = value
     return notes
 
 
@@ -250,7 +284,7 @@ def build(prs, details, notes, grouping, default):
         prefix = prefix or note.get("prefix")
         milestone = prefix[0] if prefix else group_ms.get(pr["number"])
         row = dict(pr, title=title, milestone=milestone, order=prefix[1] if prefix else None,
-                   ticket=note.get("ticket"), note_base=note.get("base"))
+                   ticket=note.get("ticket"), note_base=note.get("base"), note_stack=note.get("stack"))
         extra = group_stage.get(pr["number"]) or notes_stage(note.get("status"))
         row["stage"], row["closed_reason"] = stage_of(pr, details.get(pr["number"]), default, extra)
         row["blockers"] = blockers(pr, details.get(pr["number"])) if pr["state"] == "OPEN" else []
@@ -265,26 +299,52 @@ def build(prs, details, notes, grouping, default):
 
 
 def link_parents(rows, default):
-    """Sets row["parent"]: the PR whose head is this PR's base, now or before a retarget, or the notes base."""
+    """Sets row["parent"], the PR this one sits on. The notes come first, since GitHub retargets the next PR
+    to the default branch once one merges: the notes base (`M1-2`, `#N`, a branch, or the default branch for
+    a stack bottom), else the PR before it in merge order with the same "stack <id>" note. Only when the notes
+    say nothing: the PR whose head is this PR's base on GitHub, now or before a retarget."""
     live = [r for r in rows if r["stage"] != "closed"]
     by_head = {}
     for row in sorted(live, key=lambda r: r["state"] != "OPEN"):
         by_head.setdefault(row["head"], row)
     by_number = {r["number"]: r for r in live}
+    by_ref = {(r["milestone"], r["order"]): r for r in live if r["milestone"] and r["order"]}
+
+    def from_notes(row):
+        """(parent, the notes decided)."""
+        base = row["note_base"]
+        if base is not None:
+            if base == default:
+                return None, True
+            found = (by_number.get(base) if isinstance(base, int) else
+                     by_ref.get(base) if isinstance(base, tuple) else by_head.get(base))
+            if found is not None:
+                return found, True
+        if row["note_stack"] and row["order"] and row["order"].isdigit():
+            earlier = [r for r in live if r is not row and r["note_stack"] == row["note_stack"]
+                       and r["milestone"] == row["milestone"] and r["order"] and r["order"].isdigit()
+                       and int(r["order"]) < int(row["order"])]
+            if earlier:
+                return max(earlier, key=lambda r: int(r["order"])), True
+        return None, False  # silent, or a base outside the PR set: GitHub decides
+
     for row in rows:
         row["parent"] = None
         if row["stage"] == "closed":
             continue
-        refs = [row["base"]] + [e["previous"] for e in reversed(row["events"]) if e["kind"] == "base"]
-        candidates = [by_head.get(ref) for ref in refs if ref and ref != default]
-        note_base = row["note_base"]
-        candidates.append(by_number.get(note_base) if isinstance(note_base, int) else by_head.get(note_base))
-        parent = next((c for c in candidates if c and c is not row), None)
-        seen, walk = {row["number"]}, parent
-        while walk is not None and walk["number"] not in seen:  # refuse a loop
+        parent, decided = from_notes(row)
+        if not decided:
+            refs = [row["base"]] + [e["previous"] for e in reversed(row["events"]) if e["kind"] == "base"]
+            parent = next((by_head[ref] for ref in refs if ref and ref != default and ref in by_head), None)
+        row["parent"] = parent if parent is not row else None
+    for row in rows:  # refuse a loop
+        seen, walk = {row["number"]}, row["parent"]
+        while walk is not None:
+            if walk["number"] in seen:
+                row["parent"] = None
+                break
             seen.add(walk["number"])
-            walk = walk.get("parent")
-        row["parent"] = parent if walk is None else None
+            walk = walk["parent"]
 
 
 def sort_key(row):
@@ -561,7 +621,8 @@ def main(argv=None, gh=None, now=None, clock=time.monotonic):
     except ValueError as error:
         print(f"FAIL {error}")
         return 2
-    numbers = sorted(set(notes) | set(args.pr) | set(grouping[0]) | set(grouping[1]))
+    named = {n for n, note in notes.items() if note["primary"]}  # other tables only fill fields
+    numbers = sorted(named | set(args.pr) | set(grouping[0]) | set(grouping[1]))
     if not numbers and not args.label and not args.search:
         print("FAIL no PRs: keep a PR table in the area README, or pass --label, --search or --pr")
         return 2

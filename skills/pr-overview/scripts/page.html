@@ -160,7 +160,7 @@
   {{body}}
   <footer>
     <p>A report, not a live view. Regenerate it with <code>{{command}}</code> from the pr-overview skill.</p>
-    <p>Stacks come from base branches, before and after a retarget. A merged PR can lose that link; then it shows in merge order under "Not stacked". {{unknown}}</p>
+    <p>Stacks come from the notes table first (its base and stack notes), since GitHub retargets a PR to the default branch once the one below merges. Only where the notes say nothing do GitHub's base branches decide. {{unknown}}</p>
   </footer>
 </main>
 <script>

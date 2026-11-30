@@ -66,9 +66,10 @@ def detail(*items, merge_state="CLEAN", behind=0):
 class NotesTest(unittest.TestCase):
     """FR-PRO-02: the notes table."""
 
-    def test_FR_PRO_02_reads_only_the_start_here_tables_outside_fences(self):
+    def test_FR_PRO_02_the_start_here_tables_name_the_prs_outside_fences(self):
         notes = overview.parse_notes(README)
-        self.assertEqual(sorted(notes), [101, 102, 103])
+        self.assertEqual(sorted(n for n, note in notes.items() if note["primary"]), [101, 102, 103])
+        self.assertNotIn(555, notes)
         self.assertEqual(notes[101]["prefix"], ("M1", "1"))
         self.assertEqual(notes[101]["ticket"], "BIL-11")
         self.assertEqual(notes[102]["base"], 101)
@@ -80,6 +81,26 @@ class NotesTest(unittest.TestCase):
     def test_FR_PRO_02_without_a_start_here_section_every_table_counts(self):
         notes = overview.parse_notes("# X\n\n| # | workstream | state |\n|---|---|---|\n| M2-4 | api | T-1, #42, draft |\n")
         self.assertEqual(notes[42]["prefix"], ("M2", "4"))
+        self.assertTrue(notes[42]["primary"])
+
+    def test_FR_PRO_02_base_and_stack_notes_in_any_cell_and_other_tables_fill_gaps(self):
+        text = ("# X\n\n## Workstreams\n\n| # | workstream | state |\n|---|---|---|\n"
+                "| M1-1 | api | T-1, #11, branch `a`, stack 900 bottom |\n"
+                "| M1-2 | api | T-2, #12, branch `b`, base M1-1, draft |\n"
+                "| M1-3 | ui | T-3, #13, base master, ui stack bottom |\n"
+                "| M1-4 | ui | T-4, #14, base #13, ui stack 901 |\n"
+                "| M1-5 | api | #15, base `feature/x-y`, stack #900 |\n"
+                "| M1-6 | api | #99, not in the start-here table |\n\n"
+                "## State (start here)\n\n| PR | ticket | state |\n|---|---|---|\n"
+                + "".join(f"| #{n} [AB M1-{n - 10}] | T-{n - 10} | open |\n" for n in (11, 12, 13, 14, 15)))
+        notes = overview.parse_notes(text)
+        self.assertEqual(sorted(n for n, note in notes.items() if note["primary"]), [11, 12, 13, 14, 15])
+        self.assertEqual(notes[11]["stack"], "900")
+        self.assertEqual(notes[12]["base"], ("M1", "1"))
+        self.assertEqual(notes[13]["base"], "master")
+        self.assertEqual((notes[14]["base"], notes[14]["stack"]), (13, "901"))
+        self.assertEqual((notes[15]["base"], notes[15]["stack"]), ("feature/x-y", "900"))
+        self.assertEqual(notes[12]["status"], "open")  # the start-here row wins
 
     def test_FR_PRO_02_the_grouping_file(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -194,6 +215,30 @@ class StackTest(unittest.TestCase):
         model = self.model(prs, notes=notes, grouping=({9: "M0"}, {}))
         self.assertEqual([m["name"] for m in model["milestones"]], ["M0", "M3"])
         self.assertEqual([r["number"] for r in model["milestones"][1]["groups"][0]["rows"]], [7, 8])
+
+    def test_FR_PRO_03_the_notes_keep_a_merged_stack_together_after_github_retargets_it(self):
+        # Every PR reads base=main on GitHub once the one below merged.
+        prs = [pr(101, state="MERGED"), pr(102, state="MERGED"), pr(103, state="MERGED"), pr(111, state="MERGED"),
+               pr(104), pr(105, base="bil-4")]
+        notes = {101: {"stack": "900"}, 102: {"base": ("M1", "1")}, 103: {"base": 102, "stack": "900"},
+                 111: {"base": 103}, 104: {"base": "main"}, 105: {"base": "elsewhere"}}
+        groups = self.model(prs, notes=notes)["milestones"][0]["groups"]
+        self.assertEqual([(g["kind"], [r["number"] for r in g["rows"]]) for g in groups],
+                         [("stack", [101, 102, 103, 111]), ("stack", [104, 105])])
+
+    def test_FR_PRO_03_a_stack_note_alone_links_to_the_pr_before_it(self):
+        prs = [pr(101, state="MERGED"), pr(103, state="MERGED"), pr(104)]
+        notes = {101: {"stack": "7"}, 103: {"stack": "7"}, 104: {"stack": "8"}}
+        rows = {r["number"]: r for r in self.model(prs, notes=notes)["rows"]}
+        self.assertIs(rows[103]["parent"], rows[101])
+        self.assertIsNone(rows[104]["parent"])
+
+    def test_FR_PRO_03_the_notes_win_over_github(self):
+        prs = [pr(101), pr(102), pr(103, base="bil-1")]
+        rows = {r["number"]: r for r in self.model(prs, notes={103: {"base": 102}})["rows"]}
+        self.assertIs(rows[103]["parent"], rows[102])
+        rows = {r["number"]: r for r in self.model(prs, notes={103: {"base": "main"}})["rows"]}
+        self.assertIsNone(rows[103]["parent"])
 
     def test_FR_PRO_03_no_milestone_goes_last_and_a_base_loop_is_refused(self):
         prs = [pr(1, title="A", head="a", base="b"), pr(2, title="B", head="b", base="a"), pr(3)]
