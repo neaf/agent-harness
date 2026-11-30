@@ -100,24 +100,14 @@
   .s-closed .mark::before { border-radius: 0; border: 0; height: 1.5px; top: calc(50% - 0.75px); background: var(--c); }
 
   /* Section heads: "Look at these first" and each milestone start at the shape column. */
-  section, .milestone { margin-top: 44px; }
+  /* Air carries the groups: no boxes, no row separators. More space before each milestone than before
+     each stack, more before a stack than between rows. */
+  section { margin-top: 52px; }
+  .milestone { margin-top: 64px; }
   h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.005em; }
   section > h2, .lede { padding-left: var(--x-mark); }
-  .lede { margin: 4px 0 14px; color: var(--muted); }
-  /* The one box on the page. Its edge is a shadow, not a border, so its rows keep the page columns. */
-  .attention .rows { background: var(--panel); box-shadow: 0 0 0 1px var(--line); border-radius: 8px; padding: 4px 0; }
-  .attention .pr + .pr { border-top: 1px solid var(--line); }
+  .lede { margin: 4px 0 16px; color: var(--muted); }
   .attention.calm .lede { margin-bottom: 0; }
-  /* Open PRs in the tree are the same full rows in the same card; a run of them shares one card. The edges
-     are inset shadows, which take no space, so the card keeps the page columns. Merged rows stay lines. */
-  .pr.card { background: var(--panel); padding: 7px 0; box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
-  .pr.card-first { margin-top: 4px; border-top-left-radius: 8px; border-top-right-radius: 8px;
-    box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 1px 0 var(--line); }
-  .pr.card-last { margin-bottom: 4px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;
-    box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line); }
-  .pr.card-first.card-last { box-shadow: inset 0 0 0 1px var(--line); }
-  .pr.card + .pr.card { border-top: 1px solid var(--line); }
-  .attention .pr { padding: 7px 0; }
 
   /* Milestone: the name from the shape column, its stage bar in the title column, counts in the stage column. */
   .milestone > summary { cursor: pointer; list-style: none; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
@@ -131,9 +121,10 @@
   .mini { display: flex; gap: 2px; width: 160px; height: 5px; align-self: center; }
   .mini .seg { border-radius: 2px; background: var(--c); }
 
-  /* Stack: its name from the code column (one step in), its count in the stage column. */
-  .group { margin-top: 16px; }
-  .group h3 { margin: 0 0 2px; font-size: 16px; font-weight: 600; color: var(--ink); }
+  /* Stack: its name from the code column (one step in), what it sits on in the stage column. */
+  .group { margin-top: 30px; }
+  .milestone > summary + .group { margin-top: 22px; }
+  .group h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--ink); }
   .group h3 .name { grid-column: 3 / 5; }
   .group h3 .span { grid-column: 5; text-align: right; font-size: 13px; font-weight: 400; color: var(--muted); }
   .g-single h3, .g-integration h3, .g-closed h3 { font-size: 14px; color: var(--muted); }
@@ -142,12 +133,15 @@
 
   /* PR rows. The tree guide runs through the shape column, so no column moves with depth. */
   .rows { position: relative; margin: 0; padding: 0; list-style: none; }
-  .pr { position: relative; padding: 5px 0; }
+  /* An open PR is a full row with air around it; a merged one is a compact line. Same type sizes. */
+  .pr { position: relative; padding: 4px 0; line-height: 1.6; }
+  .pr.open { padding: 10px 0; }
   .tree > .pr::before {
     content: ""; position: absolute; left: calc(var(--x-mark) + 5px); top: 0; bottom: 0; border-left: 1px solid var(--rail);
   }
-  .tree > .pr:first-child::before { top: -4px; }
+  .tree > .pr:first-child::before { top: -6px; }
   .tree > .pr:last-child::before { bottom: auto; height: 16px; }
+  .tree > .pr.open:last-child::before { height: 22px; }
   .tree .mark { z-index: 1; }
   /* The code leads the row, set like a Markdown inline code span: monospace, bold, a subtle fill, a small
      radius and a 1px edge. It is the strongest thing on the row and a link; the title after it is quieter. */
@@ -180,7 +174,7 @@
      The shape keeps its form, only greyed. A stack that is all merged recedes with its head. */
   .pr.merged { --c: var(--faint); }
   .pr.merged .title, .pr.merged .stage { color: var(--faint); font-weight: 500; }
-  .pr.merged a.code { color: var(--faint); background: transparent; font-weight: 500; }
+  .pr.merged a.code { color: var(--faint); background: transparent; border-color: transparent; font-weight: 400; }
   .pr.merged .blockers { display: none; }
   .group.all-merged h3, .group.all-merged h3 .span, .group.all-merged h3 a { color: var(--faint); font-weight: 500; }
   .milestone.all-merged > summary h2, .milestone.all-merged .counts { color: var(--faint); font-weight: 500; }

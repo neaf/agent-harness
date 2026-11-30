@@ -117,7 +117,7 @@ The calls of pr-overview: one PR list, then details for the open PRs only. Check
 | `reviewRequests` lists pending reviewers: `requestedReviewer` is a `User`, `Bot`, `Mannequin` (`login`) or `Team` (`slug`). It still lists them after the PR merged. | GraphQL schema, `union RequestedReviewer`; scripted check |
 | `reviewDecision` is `APPROVED`, `CHANGES_REQUESTED`, `REVIEW_REQUIRED` or null when no review is required. | GraphQL schema, `enum PullRequestReviewDecision` |
 | `mergeStateStatus` is `BEHIND`, `BLOCKED`, `CLEAN`, `DIRTY` (conflicts), `DRAFT`, `HAS_HOOKS`, `UNKNOWN` or `UNSTABLE`. `UNKNOWN` showed on PRs GitHub had not computed yet. | GraphQL schema, `enum MergeStateStatus`; scripted check |
-| `baseRef { compare(headRef: "<head>") { behindBy } }` gives how many base commits the head lacks. `baseRef` is null when the base branch is gone. | GraphQL schema, `Ref.compare`, `type Comparison`; scripted check |
+| `baseRef { compare(headRef: "<head>") { behindBy } }` gives how many base commits the head lacks. `baseRef` is null when the base branch is gone. Not read since 2026-11-30: stacks and the merge queue bring the base in, so the user found "behind its base" never something to act on. | GraphQL schema, `Ref.compare`, `type Comparison`; scripted check |
 
 Code: `github.py` `OVERVIEW_PR`, `SEARCH`, `overview_item`, `Gh.search_prs`, `Gh.prs_by_number`, `Gh.pr_details`, `Gh.detail_chunk`. Tests: `test_github.py` `OverviewTest`.
 

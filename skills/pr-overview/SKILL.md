@@ -1,6 +1,6 @@
 ---
 name: pr-overview
-description: Writes a one-file HTML report of a project's pull requests, for a project of many PRs across milestones and stacks. It shows milestones, then stacks, then PRs in merge order, each PR's stage (draft, CI, review, ready, in queue, merged, on QA, released) and what blocks it (failing checks by name, open review threads, pending reviewers, removed from the merge queue, behind or in conflict with its base), with PR numbers as links. A script regenerates it from gh in seconds, with no model call. Use when the user asks for a PR overview, status or map of a project, or to refresh one.
+description: Writes a one-file HTML report of a project's pull requests, for a project of many PRs across milestones and stacks. It shows milestones, then stacks, then PRs in merge order, each PR's stage (draft, CI, review, ready, in queue, merged, on QA, released) and what blocks it (failing checks by name, open review threads, pending reviewers, removed from the merge queue, in conflict with its base), with each PR's code and title as links. A script regenerates it from gh in seconds, with no model call. Use when the user asks for a PR overview, status or map of a project, or to refresh one.
 ---
 
 # PR overview
@@ -46,14 +46,14 @@ Nothing has to be written for the report. It uses what already exists, in this o
 
 ## What the report shows
 
-The list reads as four nested levels, each with one look. Headings and a 1px tree guide carry the levels, not boxes in boxes. The whole page shares one column grid, so the stage shape, code, title, stage word and blocker chips start at the same x in every section and at every depth. Counts sit in the stage-word column, and everything on a row shares one baseline:
+The list reads as four nested levels, each with one look. Headings, space and one thin tree guide carry the levels. There are no boxes and no row separators. Space grows from row to stack to milestone, so the groups read at a glance. The whole page shares one column grid, so the stage shape, code, title, stage word and blocker chips start at the same x in every section and at every depth. Counts sit in the stage-word column, and everything on a row shares one baseline:
 
 1. **Project:** the page title, with one line of counts: `N open, N in review, N merged`. QA integration and closed PRs are not counted. Under it is the stage bar alone, with no legend. Each segment's native tooltip gives its count ("15 drafts", "1 in review"), and a stage with no PRs draws nothing.
 2. **Milestone:** `M0`, `M1`, ... as section heads, PRs with none last, each with the same counts and a small stage bar. A milestone whose PRs are all merged is dimmed and collapsed to its head line; a click opens it.
-3. **Stack:** a named head under its milestone, such as "Backend", then its PR count. When it sits on another milestone's PR, a link follows, such as "on M1 Backend". The name comes from the notes (`backend stack 12`, `frontend stack bottom`). A stack without one takes the name of the stack it sits on. If that stack has no name either, the head is named after the PR it sits on, such as "On M1-10" (its prefix, else its number), linked to that PR. Its PRs follow indented in merge order, joined by a 1px tree guide. Then come "Not stacked", "QA integration, never merged" and "Closed or replaced".
-4. **PR:** one row: the stage shape (its tooltip names the stage), the code, the title, and the stage word. Blockers sit on the line below. The code is always the full code (`M1-7`, even under M1), set like a Markdown inline code span: bold monospace, a subtle fill, a small radius, a 1px edge. It is the strongest thing on the row. The title after it is regular weight and a little lower in contrast. Both link to the PR. A PR with no prefix shows no code. A row shows no PR number or ticket; the tooltip holds `M1-7, #123, ABC-12` for when they are needed. A merged row dims its code with the rest. An open PR is the same full row in the same card as in "Look at these first", and a run of open PRs shares one card. Merged and closed PRs stay one compact dimmed line.
+3. **Stack:** a named head under its milestone, such as "Backend", with no PR count. When it sits on another milestone's PR, a link sits in the stage-word column, such as "on M1 Backend". The name comes from the notes (`backend stack 12`, `frontend stack bottom`). A stack without one takes the name of the stack it sits on. If that stack has no name either, the head is named after the PR it sits on, such as "On M1-10" (its prefix, else its number), linked to that PR. Its PRs follow indented in merge order, joined by a 1px tree guide. Then come "Not stacked", "QA integration, never merged" and "Closed or replaced".
+4. **PR:** one row: the stage shape on the tree guide (its tooltip names the stage), the code, the title, and a stage word only where someone has to act: Review, Ready to queue, In queue. Draft, CI and Merged are left to the shape. Blockers sit on the line below. The code is always the full code (`M1-7`, even under M1). On an open row it is set like a Markdown inline code span (bold monospace, a subtle fill, a small radius, a 1px edge) and is the strongest thing on the row. The title after it is regular weight and a little lower in contrast. Both link to the PR. A PR with no prefix shows no code. A row shows no PR number or ticket; the tooltip holds `M1-7, #123, ABC-12` for when they are needed. An open PR is the same full row, with the same air, as in "Look at these first". A merged or closed PR is one compact dimmed line, its code plain dimmed monospace with no box and no bold.
 
-"Look at these first" stays above the milestones, in the one box on the page: every open PR with a blocker, red ones first, then in merge order. Start there. With no headings around it, each row adds its place in quiet text, such as "M1 Frontend".
+"Look at these first" stays above the milestones: every open PR with a blocker, red ones first, then in merge order. Start there. With no headings around it, each row adds its place in quiet text, such as "M1 Frontend".
 - Merged rows (merged, on QA, released) are dimmed: one low-contrast grey, no colour accents and no blocker marks. A stack whose PRs are all merged is dimmed with its header. The eye lands only on the open PRs.
 
 Stages, in order. A PR has exactly one:
@@ -69,7 +69,7 @@ Stages, in order. A PR has exactly one:
 | On QA, Released | merged, and marked so in the notes table status (`on QA`, `released`) or in `prs.json`. GitHub does not know these, and the report says so when nothing marks them. |
 | Closed | closed without merging, or merged into a branch other than the default (a stack accident); the reason shows |
 
-Blockers, on open PRs only. Red: `CI failing: <checks>` (shards such as `unit (0)` to `unit (11)` fold into `unit (12 shards)`; past four names, `and N more`), `conflicts with its base`, `changes requested`, `removed from the merge queue: <reason>`. Amber: `behind its base by N commits` (only once out of draft: on a draft in a stack it is noise), `N open review threads` (never counting the PR author's own notes) (from people, from bots, or how many from people), `waiting for review: <logins and teams>`, `no checks yet`. The check rules are feedback-watch's: per check its newest run, a cancelled run beside a newer one ignored.
+Blockers, on open PRs only. Red: `CI failing: <checks>` (shards such as `unit (0)` to `unit (11)` fold into `unit (12 shards)`; past four names, `and N more`), `conflicts with its base`, `changes requested`, `removed from the merge queue: <reason>`. Amber: `N open review threads` (from people, from bots, or how many from people; never counting the PR author's own notes), `waiting for review: <logins and teams>`, `no checks yet`. How far a PR is behind its base is never shown: stacks and the merge queue bring the base in anyway. A QA integration PR shows only `CI failing` and `conflicts with its base`. The check rules are feedback-watch's: per check its newest run, a cancelled run beside a newer one ignored.
 
 ## Output
 
@@ -87,7 +87,7 @@ It may end with `; not found: #N, ...` (numbers gh does not know) and `; added .
 | 1 | `FAIL <cause>` | gh failed (often `gh auth`); no file is written |
 | 2 | `FAIL <cause>` | no notes area, no PR to show, a bad `prs.json`; or bad arguments (usage on stderr) |
 
-Time: one search call per 50 PRs, one call per 25 PRs named only by number, and one detail call per 6 open PRs (checks, merge state, distance from the base) plus one per further page of 100 checks. On a large repository about one second per open PR.
+Time: one search call per 50 PRs, one call per 25 PRs named only by number, and one detail call per 6 open PRs (checks and merge state) plus one per further page of 100 checks. On a large repository about one second per open PR.
 
 ## Keeping it private
 

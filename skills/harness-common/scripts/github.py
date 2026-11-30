@@ -363,10 +363,10 @@ class Gh:
         return default, items, missing
 
     def pr_details(self, repo, prs, chunk=DETAIL_CHUNK):
-        """{number: {merge_state, behind, rollup}} for open PRs given as [(number, head branch)].
+        """{number: {merge_state, rollup}} for open PRs given as [(number, head branch)].
 
-        `behind` is how many commits of the base the head lacks (`Ref.compare`), None when the base is gone.
-        Calls hold `chunk` PRs; a gateway timeout halves the chunk and tries again. Checks past 100 are
+        How far a head is behind its base is not read: stacks and the merge queue bring the base in anyway,
+        so it is never something to act on. Calls hold `chunk` PRs; a gateway timeout halves the chunk and tries again. Checks past 100 are
         read with one more call per page.
         """
         owner, _, name = repo.partition("/")
@@ -404,15 +404,13 @@ class Gh:
             return rollup["contexts"] if rollup else {"nodes": [], "pageInfo": {"hasNextPage": False}}
 
         out, cursors, todo = {}, {}, list(part)
-        repository = ask(lambda n, head: "mergeStateStatus baseRef { compare(headRef: %s) { behindBy } } %s"
-                         % (literal(head or ""), rollup_part(None)))
+        repository = ask(lambda n, head: "mergeStateStatus " + rollup_part(None))
         for n, _ in part:
             node = repository.get(f"p{n}")
             if not node:
                 raise GhError(f"no pull request #{n}")
-            compare = (node.get("baseRef") or {}).get("compare")
             connection = contexts(node, n)
-            out[n] = {"merge_state": node.get("mergeStateStatus"), "behind": compare and compare.get("behindBy"),
+            out[n] = {"merge_state": node.get("mergeStateStatus"),
                       "rollup": [check_item(c) for c in connection["nodes"] if c]}
             if connection["pageInfo"]["hasNextPage"]:
                 cursors[n] = connection["pageInfo"]["endCursor"]

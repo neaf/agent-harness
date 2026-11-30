@@ -245,8 +245,8 @@ def overview_node(number, state="OPEN", base="main", head=None, **extra):
     return node
 
 
-def detail_node(contexts, merge_state="CLEAN", behind=0):
-    return {"mergeStateStatus": merge_state, "baseRef": {"compare": {"behindBy": behind}},
+def detail_node(contexts, merge_state="CLEAN"):
+    return {"mergeStateStatus": merge_state,
             "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": contexts}}}]}}
 
 
@@ -312,19 +312,17 @@ class OverviewTest(unittest.TestCase):
                    "nodes": [check_run("lint", conclusion="FAILURE")]}
         more = {"pageInfo": {"hasNextPage": True, "endCursor": "k1"}, "nodes": [check_run("test")]}
         second_page = {"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": failing}}}]}}
-        gone_base = dict(detail_node(page([]), merge_state="DIRTY"), baseRef=None)
         fake = Fake(
             GhError("HTTP 504"),
-            {"data": {"repository": {"p1": detail_node(more, behind=3)}}},
+            {"data": {"repository": {"p1": detail_node(more)}}},
             {"data": {"repository": {"p1": second_page}}},
-            {"data": {"repository": {"p2": gone_base}}},
+            {"data": {"repository": {"p2": detail_node(page([]), merge_state="DIRTY")}}},
         )
-        out = Gh(fake).pr_details("o/r", [(1, "b1"), (2, 'b"2')], chunk=2)
-        self.assertEqual(out[1]["behind"], 3)
+        out = Gh(fake).pr_details("o/r", [(1, "b1"), (2, "b2")], chunk=2)
         self.assertEqual(github.checks(out[1]["rollup"]), (False, ["lint"]))
-        self.assertEqual((out[2]["merge_state"], out[2]["behind"]), ("DIRTY", None))
+        self.assertEqual(out[2], {"merge_state": "DIRTY", "rollup": []})
         self.assertIn('after: "k1"', fake.query(2))
-        self.assertIn('compare(headRef: "b\\"2")', fake.query(3))
+        self.assertNotIn("compare", fake.query(1))  # how far behind the base is never read
         self.assertEqual(len(fake.calls), 4)
 
     def test_FR_PRO_04_a_timeout_on_one_pr_is_an_error(self):

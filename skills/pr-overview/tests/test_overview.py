@@ -162,7 +162,7 @@ class BlockerTest(unittest.TestCase):
             detail(run_item("lint", "FAILURE"), merge_state="DIRTY", behind=4))
         self.assertEqual(found, [
             ("red", "CI failing: lint"), ("red", "conflicts with its base"), ("red", "changes requested"),
-            ("red", "removed from the merge queue: failed checks"), ("amber", "behind its base by 4 commits"),
+            ("red", "removed from the merge queue: failed checks"),  # never "behind its base"
             ("amber", "2 open review threads (1 from people)"), ("amber", "waiting for review: ana, core")])
 
     def test_FR_PRO_06_merged_out_of_the_queue_or_back_in_it_is_no_blocker(self):
@@ -183,14 +183,23 @@ class BlockerTest(unittest.TestCase):
         bot = {"resolved": False, "is_bot": True}
         self.assertEqual(self.texts(pr(1, threads=[bot]), detail()), [("amber", "1 open review thread (from bots)")])
 
-    def test_FR_PRO_06_behind_its_base_only_out_of_draft(self):
-        self.assertEqual(self.texts(pr(1, draft=True), detail(behind=4)), [])
-        self.assertEqual(self.texts(pr(1), detail(behind=4)), [("amber", "behind its base by 4 commits")])
+    def test_FR_PRO_06_a_qa_integration_pr_shows_only_red_ci_or_a_conflict(self):
+        item = pr(6, title="[BIL M1-QA] Do not merge: review app", requested=["ana"],
+                  threads=[{"login": "ana", "resolved": False, "is_bot": False}])
+        row = overview.build([item], {6: detail(run_item("lint", "FAILURE"), merge_state="DIRTY")}, {}, ({}, {}),
+                             "main")["rows"][0]
+        self.assertEqual([t for _, t in row["blockers"]], ["CI failing: lint", "conflicts with its base"])
 
-    def test_FR_PRO_07_open_prs_in_the_tree_are_cards_merged_ones_lines(self):
-        rows = [pr(1, state="MERGED"), pr(2), pr(3), pr(4, state="MERGED"), pr(5)]
-        self.assertEqual([overview.card_classes(rows, i) for i in range(5)],
-                         ["", "card card-first", "card card-last", "", "card card-first card-last"])
+    def test_FR_PRO_07_a_row_names_its_stage_only_where_someone_acts(self):
+        rows = overview.build([pr(1, draft=True), pr(2, decision="REVIEW_REQUIRED"), pr(3, state="MERGED"),
+                               pr(4, queue={"state": "QUEUED", "position": 2}), pr(5, decision="APPROVED")],
+                              {n: detail() for n in (1, 2, 4, 5)}, {}, ({}, {}), "main")["rows"]
+        words = {r["number"]: re.search(r'<span class="stage">(.*?)</span>', overview.render_row(r)).group(1)
+                 for r in rows}
+        self.assertEqual(words, {1: "", 2: "Review", 3: "", 4: "In queue, position 2", 5: "Ready to queue"})
+        self.assertIn('class="mark" title="Draft"', overview.render_row(rows[0]))  # the shape names it
+        self.assertIn('class="pr grid s-draft open"', overview.render_row(rows[0]))
+        self.assertIn('class="pr grid s-merged merged"', overview.render_row(rows[2]))
 
     def test_FR_PRO_06_the_authors_own_threads_are_notes_not_blockers(self):
         note = {"login": "dev", "resolved": False, "is_bot": False}
@@ -229,7 +238,7 @@ class StackTest(unittest.TestCase):
         # Its base's stack has no name, so the head is named after the base, the ids in the tooltip.
         self.assertEqual(overview.group_title(m2[0]),
                          '<span class="name">On <a class="on" href="https://example.test/103" '
-                         'title="M1-3, #103">M1-3</a></span><span class="span">1 PR</span>')
+                         'title="M1-3, #103">M1-3</a></span>')  # no PR count in a stack head
 
     def test_FR_PRO_03_stack_names_come_from_the_notes_and_carry_up_a_stack(self):
         self.assertEqual(overview.stack_name_of("T-1, #11, base M1-2, backend stack 900"), "Backend")
@@ -246,8 +255,7 @@ class StackTest(unittest.TestCase):
         self.assertTrue(overview.group_title(model["milestones"][2]["groups"][0]).startswith(
             '<span class="name">Stack</span>'))
         head = overview.group_title(model["milestones"][1]["groups"][0])
-        self.assertTrue(head.startswith('<span class="name">Backend</span><span class="span">2 PRs, on <a class="on"'),
-                        head)
+        self.assertTrue(head.startswith('<span class="name">Backend</span><span class="span">on <a class="on"'), head)
         self.assertIn('title="M1-2, #102">M1 Backend</a>', head)
         rows = {r["number"]: r for r in model["rows"]}
         self.assertEqual((rows[201]["place"], rows[301]["place"]), ("M2 Backend", "M3 Stack"))
@@ -336,7 +344,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual(text.count('class="pr grid s-merged merged"'), 3)
         self.assertEqual(text.count('class="group g-stack all-merged"'), 1)  # M1; M2 still has an open PR
         self.assertEqual(text.count('class="group g-stack"'), 1)
-        self.assertIn('class="pr grid s-ci"', text)
+        self.assertIn('class="pr grid s-ci open"', text)
         self.assertIn(".pr.merged .blockers { display: none; }", text)
 
     def test_FR_PRO_07_four_levels_project_milestone_stack_pr(self):
@@ -366,12 +374,12 @@ class PageTest(unittest.TestCase):
         self.assertIn("font: 700 13px/1.35 ui-monospace", text)  # bold monospace, like an inline code span
         self.assertIn(".pr.merged a.code {", text)
         tree = text.split("</section>", 1)[1]  # past "Look at these first"
-        # An open PR in the tree is a full row in a card, like in "Look at these first".
-        row = re.search(r'<li class="pr grid s-review card card-first".*?</li>', tree).group(0)
+        # An open PR in the tree is the same full row as in "Look at these first", with no box around it.
+        row = re.search(r'<li class="pr grid s-review open".*?</li>', tree).group(0)
         self.assertEqual(re.findall(r'class="(mark|code|title|stage)"', row), ["mark", "code", "title", "stage"])
         self.assertNotIn("place", row)  # the headings give the place in the tree
-        self.assertIn('<h3 class="grid"><span class="name">Stack</span><span class="span">2 PRs</span></h3>',
-                      text)  # no ids in a stack head
+        self.assertIn('<h3 class="grid"><span class="name">Stack</span></h3>', text)  # no ids, no count
+        self.assertNotIn("card", text)
         self.assertIn('<div class="trackrow grid">', text)  # the project counts share the grid too
 
     def test_FR_PRO_07_nothing_in_the_way(self):
