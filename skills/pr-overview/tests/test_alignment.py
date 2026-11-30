@@ -50,7 +50,7 @@ window.addEventListener("load", function () {
   document.querySelectorAll("h3 .name").forEach(function (el) {
     if (el.getClientRects().length) out.names.push(left(el));
   });
-  document.querySelectorAll(".milestone > summary h2").forEach(function (el) { out.heads.push(left(el)); });
+  document.querySelectorAll(".milestone > header h2").forEach(function (el) { out.heads.push(left(el)); });
   document.documentElement.setAttribute("data-align", JSON.stringify(out));
 });
 </script>"""
@@ -119,7 +119,7 @@ class AlignmentTest(unittest.TestCase):
             for width in (1280, 900):
                 with self.subTest(theme=theme, width=width):
                     m = self.measure(theme, width)
-                    self.assertGreaterEqual(len(m["code"]), 9)  # attention rows plus tree rows, depth 0 and 1
+                    self.assertGreaterEqual(len(m["code"]), 8)  # every PR in the tree, depth 0 and 1, on and off cards
                     self.same(m["mark"], "shape left edges")
                     self.same(m["code"], "code left edges")
                     self.same(m["title"], "title left edges")
@@ -131,7 +131,7 @@ class AlignmentTest(unittest.TestCase):
                     self.same(m["heads"] + m["mark"], "milestone heads in the shape column")
                     self.assertLessEqual(max(m["spread"]), 1.0, f"baselines in a row differ: {m['spread']}")
                     # Every open row is a title line plus a chip line tall, chips or not, title on one baseline.
-                    self.assertGreaterEqual(len(m["heights"]), 8)
+                    self.assertGreaterEqual(len(m["heights"]), 6)
                     self.same(m["heights"], "open row heights")
                     self.same(m["titleTop"], "title baselines within open rows")
 

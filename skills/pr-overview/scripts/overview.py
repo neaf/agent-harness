@@ -456,27 +456,34 @@ def card_classes(rows, i):
                     + (["card-last"] if not is_open(i + 1) else []))
 
 
-def render_row(row, attention_view=False, card=""):
-    """One PR row: the stage shape, the title as the link, the stage word; blockers on the line below.
-    No prefix, number or ticket on the row: the headings give the place, the tooltip gives the ids.
-    In "Look at these first", which has no headings, a quiet place line (milestone and stack) follows.
+def attention_level(row):
+    """"red" when a red blocker is on the row, "amber" for amber ones only, else None."""
+    levels = {level for level, _ in row["blockers"]}
+    return "red" if "red" in levels else "amber" if levels else None
+
+
+def render_row(row, card=""):
+    """One PR row: the stage shape, the code, the title as the link, the stage word; blockers on the line
+    below. No number or ticket on the row: the headings give the place, the tooltip gives the ids.
     The stage word shows only where it asks for action (review, ready, queue); elsewhere the shape says
-    it and names it in its tooltip. An open PR is a full row ("open"), a merged or closed one a line."""
+    it and names it in its tooltip. An open PR is a full row ("open"), a merged or closed one a line.
+    A row that needs attention carries "attn-red" or "attn-amber": an edge marker drawn in the page CSS,
+    solid for red and dashed for amber, so its pattern and not only its colour tells them apart."""
     stage = row["stage"]
     label = STAGE_LABEL[stage] if stage in WORD_STAGES else ""
     if stage == "queue" and row["queue"] and row["queue"].get("position"):
         label = f"In queue, position {row['queue']['position']}"
     tip = row["closed_reason"] or ""
     blocks = "".join(f'<li class="{level}">{e(text)}</li>' for level, text in row["blockers"])
-    depth = 0 if attention_view else row.get("depth", 0)
-    place = f' <span class="place">{e(row["place"])}</span>' if attention_view and row.get("place") else ""
     kind = " merged" if stage in MERGED_STAGES else " open" if row["state"] == "OPEN" else ""
+    level = attention_level(row)
+    kind += f" attn-{level}" if level else ""
     return (
-        f'<li class="pr grid s-{stage}{kind}{" " + card if card else ""}" data-depth="{depth}">'
+        f'<li class="pr grid s-{stage}{kind}{" " + card if card else ""}" data-depth="{row.get("depth", 0)}">'
         f'<span class="mark" title="{e(STAGE_LABEL[stage])}" aria-hidden="true"></span>'
         # The code first, like a Markdown inline code span, and the strongest thing on the row; also a link.
         + (pr_link(row, text=ref(row), cls="code") if ref(row) else '<span class="code none"></span>') +
-        f'<span class="what">{pr_link(row)}{place}</span>'
+        f'<span class="what">{pr_link(row)}</span>'
         f'<span class="stage">{e(label)}{f"<small>{e(tip)}</small>" if tip else ""}</span>'
         # An open row always has its chip line, empty when nothing blocks it, so every open row is as tall.
         + (f'<ul class="blockers">{blocks}</ul>' if blocks else
@@ -508,7 +515,7 @@ def name_stacks(model):
                 group["name"] = name
                 for row in group["rows"]:
                     name_of[row["number"]] = name
-            # The place a row shows where no heading gives it ("Look at these first").
+            # A row's place ("M1 Backend"): the text of the link a stack head shows to the stack it sits on.
             for row in group["rows"]:
                 where = (group.get("name") or (head_name(group) if group["kind"] == "stack" else None)
                          or {"single": "not stacked", "integration": "QA integration", "closed": "closed"}.get(
@@ -574,19 +581,11 @@ def render(model, meta):
     tally = counts(rows)
     known = {r["stage"] for r in rows} | set(meta.get("known_stages", ()))
     track = strip(tally)
-    name_stacks(model)  # before any row: rows in "Look at these first" show their place
-    need = attention(rows)
+    name_stacks(model)
     parts = []
-    if need:
-        items = "".join(render_row(r, attention_view=True) for r in need)
-        parts.append(f'<section class="attention"><h2>Look at these first</h2>'
-                     f'<p class="lede">Open PRs with something in the way, red first, then in merge order.</p>'
-                     f'<ul class="rows">{items}</ul></section>')
-    else:
-        parts.append('<section class="attention calm"><h2>Nothing in the way</h2>'
-                     '<p class="lede">No open PR has failing checks, open threads, pending reviewers or a stale base.</p>'
-                     '</section>')
     # Project > milestone > stack > PR: a section head, then a named group, then rows on a 1px tree guide.
+    # Nothing collapses, and there is no separate attention list: a PR that needs attention is marked where
+    # it stands, in the tree (render_row's "attn" marker).
     for milestone in model["milestones"]:
         ms_rows = [r for g in milestone["groups"] for r in g["rows"]]
         live = [r for r in ms_rows if not r["integration"] and r["stage"] != "closed"]
@@ -601,10 +600,10 @@ def render(model, meta):
                 f'<h3 class="grid">{group_title(group)}</h3>'
                 f'<ul class="rows{" tree" if group["kind"] == "stack" else ""}">{items}</ul></div>')
         parts.append(
-            f'<details class="milestone{" all-merged" if settled else ""}"{"" if settled else " open"}>'
-            f'<summary class="grid"><span class="chev" aria-hidden="true"></span><h2>{e(name)}</h2>'
+            f'<section class="milestone{" all-merged" if settled else ""}">'
+            f'<header class="grid"><h2>{e(name)}</h2>'
             f'{mini(counts(ms_rows))}<span class="counts">{level_counts(ms_rows)}</span>'
-            f'</summary>{"".join(groups_html)}</details>')
+            f'</header>{"".join(groups_html)}</section>')
     unknown = [STAGE_LABEL[k] for k in KNOWN_ONLY_FROM_NOTES if k not in known]
     notes_line = (f'{" and ".join(unknown)}: GitHub does not know these. Mark them in the notes table status '
                   f'or in <code>{GROUPING}</code> beside this file.') if unknown else ""

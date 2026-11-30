@@ -44,7 +44,7 @@
   /* One column grid for the whole page. Every row, head and count line uses these columns, so the
      stage shape, the code, the title and the stage word start at the same x everywhere, at every
      depth and in every section. Levels are told by headings and the tree guide, never by shifting
-     a column: gutter (chevrons), shape, code, title, stage word, end. */
+     a column: gutter, shape, code, title, stage word, end. */
   :root {
     --gutter: 28px; --mark: 11px; --code-w: 64px; --stage-w: 220px; --end: 16px; --gap: 10px;
     --cols: var(--gutter) var(--mark) var(--code-w) minmax(0, 1fr) var(--stage-w) var(--end);
@@ -99,19 +99,13 @@
   .s-released .mark::before { background: var(--c); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--c); }
   .s-closed .mark::before { border-radius: 0; border: 0; height: 1.5px; top: calc(50% - 0.75px); background: var(--c); }
 
-  /* Section heads: "Look at these first" and each milestone start at the shape column. */
   /* Air carries the groups: more space before each milestone than before each stack, more before a stack
-     than between rows. No separator lines between rows. */
-  section { margin-top: 52px; }
-  .milestone { margin-top: 64px; }
+     than between rows. No separator lines between rows. Nothing collapses. */
+  .milestone { margin-top: 56px; }
   h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.005em; }
-  section > h2, .lede { padding-left: var(--x-mark); }
-  .lede { margin: 4px 0 16px; color: var(--muted); }
-  .attention.calm .lede { margin-bottom: 0; }
-  /* Open PRs sit on a white card (the panel colour, dark in dark mode) with a soft 1px edge: the list in
-     "Look at these first", and each run of open PRs in the tree. Edges are shadows, which take no space,
-     so code and title keep the page columns inside and outside a card. Merged rows stay off the cards. */
-  .attention .rows { background: var(--panel); box-shadow: 0 0 0 1px var(--line); border-radius: 8px; padding: 6px 0; }
+  /* Each run of open PRs in the tree sits on a white card (the panel colour, dark in dark mode) with a soft
+     1px edge. Edges are shadows, which take no space, so code and title keep the page columns on and off a
+     card. Merged rows stay off the cards. */
   .pr.card { background: var(--panel); box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
   .pr.card-first { margin-top: 6px; padding-top: 14px; border-top-left-radius: 8px; border-top-right-radius: 8px;
     box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 1px 0 var(--line); }
@@ -120,20 +114,15 @@
   .pr.card-first.card-last { box-shadow: inset 0 0 0 1px var(--line); }
 
   /* Milestone: the name from the shape column, its stage bar in the title column, counts in the stage column. */
-  .milestone > summary { cursor: pointer; list-style: none; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-  .milestone > summary::-webkit-details-marker { display: none; }
-  .milestone > summary .chev { grid-column: 1; justify-self: center; align-self: center; width: 7px; height: 7px;
-    border-right: 1px solid var(--muted); border-bottom: 1px solid var(--muted); transform: rotate(-45deg); }
-  .milestone[open] > summary .chev { transform: rotate(45deg) translate(-2px, -2px); }
-  .milestone > summary h2 { grid-column: 2 / 4; }
-  .milestone > summary .mini { grid-column: 4; justify-self: end; }
-  .milestone > summary:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 3px; }
+  .milestone > header { padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .milestone > header h2 { grid-column: 2 / 4; }
+  .milestone > header .mini { grid-column: 4; justify-self: end; }
   .mini { display: flex; gap: 2px; width: 160px; height: 5px; align-self: center; }
   .mini .seg { border-radius: 2px; background: var(--c); }
 
   /* Stack: its name from the code column (one step in), what it sits on in the stage column. */
   .group { margin-top: 30px; }
-  .milestone > summary + .group { margin-top: 22px; }
+  .milestone > header + .group { margin-top: 22px; }
   .group h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--ink); }
   .group h3 .name { grid-column: 3 / 5; }
   .group h3 .span { grid-column: 5; text-align: right; font-size: 13px; font-weight: 400; color: var(--muted); }
@@ -168,7 +157,6 @@
   a.title { color: var(--muted); font-weight: 400; text-decoration: none; }
   .pr:not(.merged) a.title { color: color-mix(in srgb, var(--ink) 82%, var(--bg)); }
   a.title:hover { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
-  .place { color: var(--faint); font-size: 13px; margin-left: 8px; white-space: nowrap; }
   .stage { grid-column: 5; color: var(--c); font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
   .stage small { display: block; font-weight: 500; color: var(--faint); font-size: 12px; }
   .s-merged .title, .s-qa .title, .s-released .title, .s-closed .title { color: var(--muted); }
@@ -182,6 +170,14 @@
   .blockers .red::before { background: var(--red); }
   .blockers .amber { color: var(--amber); background: var(--amber-bg); }
   .blockers .amber::before { border: 1px solid var(--amber); border-radius: 50%; width: 5px; height: 5px; }
+  /* A PR that needs attention is marked where it stands: a 2px edge on the card's left side, in its worst
+     chip's colour, solid for red and dashed for amber, so the pattern and not only the colour tells them
+     apart. The edge is a pseudo-element, so it moves no column. */
+  .pr.attn-red::after, .pr.attn-amber::after {
+    content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 1px;
+  }
+  .pr.attn-red::after { background: var(--red); }
+  .pr.attn-amber::after { background: repeating-linear-gradient(to bottom, var(--amber) 0 4px, transparent 4px 7px); }
 
   /* Merged is done: dimmed, one low-contrast grey, no colour accents and no blockers, so the eye skips it.
      The shape keeps its form, only greyed. A stack that is all merged recedes with its head. */
@@ -190,7 +186,7 @@
   .pr.merged a.code { color: var(--faint); background: transparent; border-color: transparent; font-weight: 400; }
   .pr.merged .blockers { display: none; }
   .group.all-merged h3, .group.all-merged h3 .span, .group.all-merged h3 a { color: var(--faint); font-weight: 500; }
-  .milestone.all-merged > summary h2, .milestone.all-merged .counts { color: var(--faint); font-weight: 500; }
+  .milestone.all-merged > header h2, .milestone.all-merged .counts { color: var(--faint); font-weight: 500; }
   .milestone.all-merged .mini { opacity: 0.45; }
 
   footer { margin-top: 56px; padding: 14px 0 0 var(--x-mark); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
@@ -200,7 +196,6 @@
     :root { --gutter: 14px; --stage-w: 84px; --end: 0px; --gap: 8px; }
     main { padding: 24px 12px 48px; }
     h1 { font-size: 30px; }
-    .place { display: block; margin-left: 0; }
     .mini { display: none; }
     .stage, .counts, .group h3 .span { white-space: normal; }
   }

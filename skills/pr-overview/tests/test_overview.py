@@ -204,13 +204,26 @@ class BlockerTest(unittest.TestCase):
                          ["", "card card-first", "card card-last", "", "card card-first card-last"])
         self.assertIn('class="pr grid s-merged merged"', overview.render_row(rows[2]))
 
+    def test_FR_PRO_07_a_pr_that_needs_attention_is_marked_in_the_tree(self):
+        rows = overview.build([pr(1), pr(2, requested=["ana"]), pr(3)],
+                              {1: detail(run_item("lint", "FAILURE")), 2: detail(), 3: detail()}, {}, ({}, {}),
+                              "main")["rows"]
+        self.assertEqual([overview.attention_level(r) for r in rows], ["red", "amber", None])
+        self.assertIn(" attn-red", overview.render_row(rows[0]))
+        self.assertIn(" attn-amber", overview.render_row(rows[1]))
+        self.assertNotIn("attn-", overview.render_row(rows[2]))
+        css = overview.TEMPLATE.read_text()
+        self.assertIn(".pr.attn-red::after { background: var(--red); }", css)  # solid
+        self.assertIn("repeating-linear-gradient", css)  # dashed for amber: pattern, not only colour
+
     def test_FR_PRO_06_the_authors_own_threads_are_notes_not_blockers(self):
         note = {"login": "dev", "resolved": False, "is_bot": False}
         reviewer = {"login": "ana", "resolved": False, "is_bot": False}
         item = dict(pr(1, threads=[note, note]), author="dev")
         self.assertEqual(self.texts(item, detail()), [])
-        self.assertEqual(overview.attention([dict(overview.build([item], {1: detail()}, {}, ({}, {}), "main")
-                                                  ["rows"][0])]), [])  # so not in "Look at these first"
+        row = overview.build([item], {1: detail()}, {}, ({}, {}), "main")["rows"][0]
+        self.assertIsNone(overview.attention_level(row))  # so not marked as needing attention
+        self.assertNotIn("attn-", overview.render_row(row))
         item = dict(pr(1, threads=[note, reviewer]), author="dev")
         self.assertEqual(self.texts(item, detail()), [("amber", "1 open review thread (from people)")])
 
@@ -262,7 +275,6 @@ class StackTest(unittest.TestCase):
         self.assertIn('title="M1-2, #102">M1 Backend</a>', head)
         rows = {r["number"]: r for r in model["rows"]}
         self.assertEqual((rows[201]["place"], rows[301]["place"]), ("M2 Backend", "M3 Stack"))
-        self.assertIn('<span class="place">M2 Backend</span>', overview.render_row(rows[201], attention_view=True))
 
     def test_FR_PRO_03_notes_and_grouping_fill_what_titles_lack(self):
         prs = [pr(7, title="Plain title", head="x"), pr(8, title="Another", base="x", head="y"), pr(9, title="Loose")]
@@ -320,8 +332,10 @@ class PageTest(unittest.TestCase):
         self.assertIn("Billing &lt;M1&gt;", text)
         self.assertIn('[data-theme="dark"]', text)
         self.assertIn("prefers-color-scheme: dark", text)
-        self.assertIn("Look at these first", text)
+        self.assertNotIn("Look at these first", text)  # attention is marked in the tree instead
         self.assertIn("waiting for review: ana", text)
+        self.assertNotIn("<details", text)  # nothing collapses
+        self.assertNotIn("chev", text)
         self.assertNotRegex(text, r'<(?:link|img|script)[^>]+(?:src|href)=')
         self.assertNotIn("{{", text)
 
@@ -347,7 +361,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual(text.count('class="pr grid s-merged merged"'), 3)
         self.assertEqual(text.count('class="group g-stack all-merged"'), 1)  # M1; M2 still has an open PR
         self.assertEqual(text.count('class="group g-stack"'), 1)
-        self.assertIn('class="pr grid s-ci open card card-first card-last"', text)
+        self.assertIn('class="pr grid s-ci open attn-red card card-first card-last"', text)
         self.assertIn(".pr.merged .blockers { display: none; }", text)
 
     def test_FR_PRO_07_four_levels_project_milestone_stack_pr(self):
@@ -358,36 +372,39 @@ class PageTest(unittest.TestCase):
                           pr(203, title="[BIL M2-3] Alone", head="m2-3", draft=True)],
                          {201: detail(), 202: detail(), 203: detail()})
         self.assertIn('<span class="counts">3 open, 1 in review, 2 merged</span>', text)  # project
-        m1 = re.search(r'<details class="milestone all-merged"><summary class="grid">.*?</summary>', text).group(0)
-        self.assertIn("<h2>M1</h2>", m1)  # collapsed, with its counts
+        m1 = re.search(r'<section class="milestone all-merged"><header class="grid">.*?</header>.*?</section>',
+                       text).group(0)
+        self.assertIn("<h2>M1</h2>", m1)  # dimmed, never collapsed: its rows are there
         self.assertIn('<span class="counts">0 open, 0 in review, 2 merged</span>', m1)
-        m2 = re.search(r'<details class="milestone" open><summary class="grid">.*?</summary>', text).group(0)
+        self.assertEqual(m1.count('<li class="pr'), 2)
+        m2 = re.search(r'<section class="milestone"><header class="grid">.*?</header>', text).group(0)
         self.assertIn('<span class="counts">3 open, 1 in review, 0 merged</span>', m2)
         self.assertEqual(text.count('<ul class="rows tree">'), 2)  # one per stack
         self.assertIn('<h3 class="grid"><span class="name">Not stacked</span></h3>', text)
-        # The full code leads every row, in the tree and in "Look at these first", as a link; none without a prefix.
+        # The full code leads every row as a link; none without a prefix.
         rows = {r["number"]: r for r in overview.build(
             [pr(201, title="[BIL M2-1] Open", head="m2-1"), pr(9, title="No prefix")], {}, {}, ({}, {}), "main")["rows"]}
         code = '<a class="code" href="https://example.test/201" title="M2-1, #201">M2-1</a>'
-        for view in (False, True):
-            row = overview.render_row(rows[201], attention_view=view)
-            self.assertIn(code, row)
-            self.assertLess(row.index('class="code"'), row.index('class="title"'))
-            self.assertIn('<span class="code none"></span>', overview.render_row(rows[9], attention_view=view))
+        row = overview.render_row(rows[201])
+        self.assertIn(code, row)
+        self.assertLess(row.index('class="code"'), row.index('class="title"'))
+        self.assertIn('<span class="code none"></span>', overview.render_row(rows[9]))
         self.assertIn("font: 700 13px/1.35 ui-monospace", text)  # bold monospace, like an inline code span
         self.assertIn(".pr.merged a.code {", text)
-        tree = text.split("</section>", 1)[1]  # past "Look at these first"
-        # An open PR in the tree is the same full row as in "Look at these first", on a white card.
-        row = re.search(r'<li class="pr grid s-review open card card-first".*?</li>', tree).group(0)
+        # An open PR in the tree is a full row on a white card.
+        row = re.search(r'<li class="pr grid s-review open card card-first".*?</li>', text).group(0)
         self.assertEqual(re.findall(r'class="(mark|code|title|stage)"', row), ["mark", "code", "title", "stage"])
-        self.assertNotIn("place", row)  # the headings give the place in the tree
+        self.assertNotIn("place", row)  # the headings give the place
         self.assertIn('<h3 class="grid"><span class="name">Stack</span></h3>', text)  # no ids, no count
         self.assertNotIn(".pr.card + .pr.card", text)  # no separator lines inside a card
-        self.assertIn(".attention .rows { background: var(--panel)", text)
         self.assertIn('<div class="trackrow grid">', text)  # the project counts share the grid too
 
-    def test_FR_PRO_07_nothing_in_the_way(self):
-        self.assertIn("Nothing in the way", self.page([pr(102, state="MERGED")]))
+    def test_FR_PRO_07_the_page_is_the_header_then_the_milestones(self):
+        text = self.page([pr(102, state="MERGED")])
+        body = text.split("<main>", 1)[1]
+        self.assertLess(body.index('class="trackrow grid"'), body.index('<section class="milestone'))
+        self.assertNotIn("Nothing in the way", text)
+        self.assertNotIn('class="attention', text)
 
 
 class FakeGh:
