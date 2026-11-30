@@ -46,14 +46,26 @@ Nothing has to be written for the report. It uses what already exists, in this o
 
 ## What the report shows
 
-The list reads as four nested levels, each with one look. Headings, space and one thin tree guide carry the levels. Each run of open PRs in a stack sits on a white card (dark in dark mode) with a soft 1px edge. Nothing collapses, and there is no separate attention list: the page is the project header and its bar, then every milestone in full. There are no separator lines inside a card, and merged PRs stay off the cards. Space grows from row to stack to milestone, so the groups read at a glance. The whole page shares one column grid, so the stage shape, code, title, stage word and blocker chips start at the same x in every section and at every depth. Counts sit in the stage-word column, and everything on a row shares one baseline:
+The list reads as four nested levels, each with one look. Headings, space and one thin tree guide carry the levels. Each run of open PRs in a stack sits on a white card (dark in dark mode) with a soft 1px edge. Nothing collapses, and there is no separate attention list: the page is the project header and its bar, then every milestone in full. A quiet 1px hairline in the page's line colour parts the PRs on one card, and merged PRs stay off the cards. Space grows from row to stack to milestone, so the groups read at a glance. The whole page shares one column grid, so the stage shape, code, title, status word and blocker chips start at the same x in every section and at every depth. Counts sit in the stage-word column, and everything on a row shares one baseline:
 
-1. **Project:** the page title, with one line of counts: `N open, N in review, N merged`. QA integration and closed PRs are not counted. Under it is the stage bar alone, with no legend. Each segment's native tooltip gives its count ("15 drafts", "1 in review"), and a stage with no PRs draws nothing.
+1. **Project:** the page title, with one line of counts that leads with you: `N need you, N open, N merged`. QA integration and closed PRs are not counted. Under it is the stage bar alone, with no legend. Each segment's native tooltip gives its count ("15 drafts", "1 in review"), and a stage with no PRs draws nothing.
 2. **Milestone:** `M0`, `M1`, ... as section heads, PRs with none last, each with the same counts and a small stage bar. A milestone whose PRs are all merged is dimmed and shown in full.
 3. **Stack:** a named head under its milestone, such as "Backend", with no PR count. When it sits on another milestone's PR, a link sits in the stage-word column, such as "on M1 Backend". The name comes from the notes (`backend stack 12`, `frontend stack bottom`). A stack without one takes the name of the stack it sits on. If that stack has no name either, the head is named after the PR it sits on, such as "On M1-10" (its prefix, else its number), linked to that PR. Its PRs follow indented in merge order, joined by a 1px tree guide. Then come "Not stacked", "QA integration, never merged" and "Closed or replaced".
-4. **PR:** one row: the stage shape on the tree guide (its tooltip names the stage), the code, the title, and a stage word only where someone has to act: Review, Ready to queue, In queue. Draft, CI and Merged are left to the shape. Blockers sit on the line below. The code is always the full code (`M1-7`, even under M1). On an open row it is set like a Markdown inline code span (bold monospace, a subtle fill, a small radius, a 1px edge) and is the strongest thing on the row. The title after it is regular weight and a little lower in contrast. Both link to the PR. A PR with no prefix shows no code. A row shows no PR number or ticket; the tooltip holds `M1-7, #123, ABC-12` for when they are needed. An open PR is a full row on its stack's card. Every open row is as tall as a title line plus a chip line, so a row with nothing in the way keeps an empty chip line and all open rows look the same. A merged or closed PR is one compact dimmed line off the card, its code plain dimmed monospace with no box and no bold.
+4. **PR:** one row: the stage shape on the tree guide (its tooltip names the stage), the code, the title, and on the right one status word, in the same place on every row, with a reason line under it (see "What each PR asks of you"). Blockers sit on the line below the title. The code is always the full code (`M1-7`, even under M1). On an open row it is set like a Markdown inline code span (bold monospace, a subtle fill, a small radius, a 1px edge) and is the strongest thing on the row. The title after it is regular weight and a little lower in contrast. Both link to the PR. A PR with no prefix shows no code. A row shows no PR number or ticket; the tooltip holds `M1-7, #123, ABC-12` for when they are needed. An open PR is a full row on its stack's card. Every open row is as tall as a title line plus a chip line, so a row with nothing in the way keeps an empty chip line and all open rows look the same. A merged or closed PR is one compact dimmed line off the card, its code plain dimmed monospace with no box and no bold.
 
-A PR that needs attention (red CI, a conflict, open threads from others, waiting on review) is marked where it stands. Its chips stay, and the card gets a 2px edge on its left side in the worst chip's colour: solid for red, dashed for amber, so the pattern and not only the colour tells them apart. Scan the tree for the edges.
+### What each PR asks of you
+
+One status word per PR, the first that applies, as decided in [`storyboard-states.html`](storyboard-states.html), option C. That page is design history: it stays as drawn and is not reworked.
+
+| Word | Look | When | Reason line |
+|---|---|---|---|
+| Needs you | red, bold, and a solid 2px edge on the card's left side; the only loud word | a review thread from anyone but the PR's author (people or bots), changes requested, a conflict, removed from the merge queue, red CI out of draft; approved (or no review required) with green checks, out of the queue and not on an open PR; a draft with green checks, nothing running and no open thread | `queue it` or `mark it ready` when no chip says why |
+| Running | muted, after a slowly turning ring, the one thing on the page that moves (linear, forever, still under reduced motion) | in the merge queue; a check still running, a review bot's included; a QA deploy only when it shows as a check | `merge queue, 2nd`, or the running check |
+| Waiting | quiet | reviewers requested and not answered; approved but on a PR below that is still open | `review by ana`, `on M1-3` |
+| Draft | quiet | any other draft, red CI included: the agent working the draft fixes it | none |
+| Merged | dimmed | merged, on QA, released; closed rows read Closed with their reason | none |
+
+Flaky CI is never guessed: red is red, and once rerun the check is running, so the PR is Running. A QA integration PR is never "queue it" or "mark it ready": only a conflict or red CI out of draft makes it Needs you. Scan the page for the red words and edges.
 - Merged rows (merged, on QA, released) are dimmed: one low-contrast grey, no colour accents and no blocker marks. A stack whose PRs are all merged is dimmed with its header. The eye lands only on the open PRs.
 
 Stages, in order. A PR has exactly one:
@@ -69,17 +81,17 @@ Stages, in order. A PR has exactly one:
 | On QA, Released | merged, and marked so in the notes table status (`on QA`, `released`) or in `prs.json`. GitHub does not know these, and the report says so when nothing marks them. |
 | Closed | closed without merging, or merged into a branch other than the default (a stack accident); the reason shows |
 
-Blockers, on open PRs only. Red: `CI failing: <checks>` (shards such as `unit (0)` to `unit (11)` fold into `unit (12 shards)`; past four names, `and N more`), `conflicts with its base`, `changes requested`, `removed from the merge queue: <reason>`. Amber: `N open review threads` (from people, from bots, or how many from people; never counting the PR author's own notes), `waiting for review: <logins and teams>`, `no checks yet`. How far a PR is behind its base is never shown: stacks and the merge queue bring the base in anyway. A QA integration PR shows only `CI failing` and `conflicts with its base`. The check rules are feedback-watch's: per check its newest run, a cancelled run beside a newer one ignored.
+Blockers, on open PRs only. Red: `CI failing: <checks>` (shards such as `unit (0)` to `unit (11)` fold into `unit (12 shards)`; past four names, `and N more`), `conflicts with its base`, `changes requested`, `removed from the merge queue: <reason>`. Amber: `N open review threads` (from people, from bots, or how many from people; never counting the PR author's own notes), `no checks yet`. Pending reviewers are no chip: they are Waiting's reason line. How far a PR is behind its base is never shown: stacks and the merge queue bring the base in anyway. A QA integration PR shows only `CI failing` and `conflicts with its base`. The check rules are feedback-watch's: per check its newest run, a cancelled run beside a newer one ignored.
 
 ## Output
 
 One line on stdout:
 
 ```
-wrote .ai-notes/billing/prs.html: 24 PRs, draft 6, CI 2, review 3, merged 13; 5 need attention (12 s)
+wrote .ai-notes/billing/prs.html: 24 PRs, draft 6, CI 2, review 3, merged 13; 5 need you (12 s)
 ```
 
-It may end with `; not found: #N, ...` (numbers gh does not know) and `; added .ai-notes/ to .git/info/exclude`. With `-v`, one line per PR follows: `#N <prefix> <group> <stage> | <blockers>`.
+It may end with `; not found: #N, ...` (numbers gh does not know) and `; added .ai-notes/ to .git/info/exclude`. With `-v`, one line per PR follows: `#N <prefix> <group> <stage> <status word> (<reason>) | <blockers>`.
 
 | Exit | Line | When |
 |---|---|---|

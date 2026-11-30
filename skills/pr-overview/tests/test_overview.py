@@ -147,6 +147,75 @@ class StageTest(unittest.TestCase):
         self.assertEqual(self.stage(pr(1, decision="APPROVED"), detail(*items)), "ready")
 
 
+RUNNING = run_item("tests", None, "IN_PROGRESS")
+RED = run_item("lint", "FAILURE")
+
+
+class CategoryTest(unittest.TestCase):
+    """FR-PRO-13: what each PR asks of you, one category per PR (storyboard-states.html, option C)."""
+
+    def cat(self, item, d=None, others=()):
+        rows = overview.build([item, *others], {item["number"]: d or detail(),
+                                                **{o["number"]: detail() for o in others}}, {}, ({}, {}), "main")
+        row = next(r for r in rows["rows"] if r["number"] == item["number"])
+        return row["category"], row["reason"]
+
+    def test_FR_PRO_13_needs_you(self):
+        thread = {"login": "ana", "resolved": False, "is_bot": True}
+        self.assertEqual(self.cat(dict(pr(1, threads=[thread]), author="dev"))[0], "needs")  # a bot's thread too
+        self.assertEqual(self.cat(pr(1, decision="CHANGES_REQUESTED"))[0], "needs")
+        self.assertEqual(self.cat(pr(1, draft=True), detail(merge_state="DIRTY"))[0], "needs")  # a conflict
+        self.assertEqual(self.cat(pr(1), detail(RED))[0], "needs")  # red CI out of draft
+        self.assertEqual(self.cat(pr(1, events=[{"kind": "queued"}, {"kind": "unqueued", "reason": "MANUAL"}]))[0],
+                         "needs")
+        self.assertEqual(self.cat(pr(1, decision="APPROVED")), ("needs", "queue it"))
+        self.assertEqual(self.cat(pr(1)), ("needs", "queue it"))  # no review required
+        self.assertEqual(self.cat(pr(1, draft=True)), ("needs", "mark it ready"))  # green, nothing running
+
+    def test_FR_PRO_13_running(self):
+        self.assertEqual(self.cat(pr(1, queue={"state": "QUEUED", "position": 2})), ("running", "merge queue, 2nd"))
+        self.assertEqual(self.cat(pr(1), detail(RUNNING)), ("running", "tests"))
+        rerun = dict(RED, startedAt="2026-11-20T09:00:00Z")
+        self.assertEqual(self.cat(pr(1), detail(rerun, RUNNING | {"name": "lint"}))[0], "running")  # flaky: a rerun runs
+        self.assertEqual(overview.ordinal(1), "1st")
+        self.assertEqual(overview.ordinal(13), "13th")
+
+    def test_FR_PRO_13_waiting_draft_merged(self):
+        self.assertEqual(self.cat(pr(1, requested=["ana", "core"])), ("waiting", "review by ana, core"))
+        below = pr(1, head="bil-1")
+        self.assertEqual(self.cat(pr(2, base="bil-1", decision="APPROVED"), others=[below]), ("waiting", "on M1-1"))
+        self.assertEqual(self.cat(pr(1, draft=True), detail(RED)), ("draft", ""))  # red CI on a draft is not yours
+        self.assertEqual(self.cat(pr(1, draft=True), detail(RUNNING)), ("draft", ""))
+        self.assertEqual(self.cat(pr(1, state="MERGED")), ("merged", ""))
+
+    def test_FR_PRO_13_a_qa_integration_pr_asks_only_for_a_conflict_or_red_ci(self):
+        qa = pr(6, title="[BIL M1-QA] Do not merge: review app", draft=True)
+        self.assertEqual(self.cat(qa), ("draft", ""))  # never "mark it ready"
+        self.assertEqual(self.cat(qa, detail(merge_state="DIRTY"))[0], "needs")
+
+    def test_FR_PRO_13_the_word_and_its_look(self):
+        rows = overview.build([pr(1, decision="APPROVED"), pr(2, queue={"state": "QUEUED", "position": 1}),
+                               pr(3, requested=["ana"]), pr(4, draft=True), pr(5, state="MERGED")],
+                              {1: detail(), 2: detail(), 3: detail(), 4: detail(RED)}, {}, ({}, {}), "main")["rows"]
+        html = [overview.render_row(r) for r in rows]
+        words = [re.search(r'<span class="stage c-(\w+)">(?:<span class="ring"[^>]*></span>)?([^<]*)</span>', h)
+                 .groups() for h in html]
+        self.assertEqual(words, [("needs", "Needs you"), ("running", "Running"), ("waiting", "Waiting"),
+                                 ("draft", "Draft"), ("merged", "Merged")])
+        self.assertIn(" needs", html[0].split(">")[0])  # only Needs you gets the edge
+        self.assertNotIn(" needs", html[1].split(">")[0])
+        self.assertIn('<span class="why">queue it</span>', html[0])
+        self.assertIn('<span class="ring" aria-hidden="true"></span>', html[1])  # only Running moves
+        self.assertEqual(sum('class="ring"' in h for h in html), 1)
+        css = overview.TEMPLATE.read_text()
+        self.assertIn("animation: spin 1.6s linear infinite", css)
+        self.assertIn("@media (prefers-reduced-motion: reduce) { .ring { animation: none; } }", css)
+        self.assertIn(".pr.card + .pr.card { border-top: 1px solid var(--line); }", css)  # the hairline
+        cards = [pr(1, state="MERGED"), pr(2), pr(3), pr(4, state="MERGED"), pr(5)]
+        self.assertEqual([overview.card_classes(cards, i) for i in range(5)],
+                         ["", "card card-first", "card card-last", "", "card card-first card-last"])
+
+
 class BlockerTest(unittest.TestCase):
     """FR-PRO-06: what blocks an open PR."""
 
@@ -163,7 +232,7 @@ class BlockerTest(unittest.TestCase):
         self.assertEqual(found, [
             ("red", "CI failing: lint"), ("red", "conflicts with its base"), ("red", "changes requested"),
             ("red", "removed from the merge queue: failed checks"),  # never "behind its base"
-            ("amber", "2 open review threads (1 from people)"), ("amber", "waiting for review: ana, core")])
+            ("amber", "2 open review threads (1 from people)")])  # pending reviewers: Waiting's reason line
 
     def test_FR_PRO_06_merged_out_of_the_queue_or_back_in_it_is_no_blocker(self):
         self.assertEqual(self.texts(pr(1, events=[{"kind": "unqueued", "reason": "merged"}]), detail()), [])
@@ -190,40 +259,13 @@ class BlockerTest(unittest.TestCase):
                              "main")["rows"][0]
         self.assertEqual([t for _, t in row["blockers"]], ["CI failing: lint", "conflicts with its base"])
 
-    def test_FR_PRO_07_a_row_names_its_stage_only_where_someone_acts(self):
-        rows = overview.build([pr(1, draft=True), pr(2, decision="REVIEW_REQUIRED"), pr(3, state="MERGED"),
-                               pr(4, queue={"state": "QUEUED", "position": 2}), pr(5, decision="APPROVED")],
-                              {n: detail() for n in (1, 2, 4, 5)}, {}, ({}, {}), "main")["rows"]
-        words = {r["number"]: re.search(r'<span class="stage">(.*?)</span>', overview.render_row(r)).group(1)
-                 for r in rows}
-        self.assertEqual(words, {1: "", 2: "Review", 3: "", 4: "In queue, position 2", 5: "Ready to queue"})
-        self.assertIn('class="mark" title="Draft"', overview.render_row(rows[0]))  # the shape names it
-        self.assertIn('class="pr grid s-draft open"', overview.render_row(rows[0]))
-        cards = [pr(1, state="MERGED"), pr(2), pr(3), pr(4, state="MERGED"), pr(5)]
-        self.assertEqual([overview.card_classes(cards, i) for i in range(5)],
-                         ["", "card card-first", "card card-last", "", "card card-first card-last"])
-        self.assertIn('class="pr grid s-merged merged"', overview.render_row(rows[2]))
-
-    def test_FR_PRO_07_a_pr_that_needs_attention_is_marked_in_the_tree(self):
-        rows = overview.build([pr(1), pr(2, requested=["ana"]), pr(3)],
-                              {1: detail(run_item("lint", "FAILURE")), 2: detail(), 3: detail()}, {}, ({}, {}),
-                              "main")["rows"]
-        self.assertEqual([overview.attention_level(r) for r in rows], ["red", "amber", None])
-        self.assertIn(" attn-red", overview.render_row(rows[0]))
-        self.assertIn(" attn-amber", overview.render_row(rows[1]))
-        self.assertNotIn("attn-", overview.render_row(rows[2]))
-        css = overview.TEMPLATE.read_text()
-        self.assertIn(".pr.attn-red::after { background: var(--red); }", css)  # solid
-        self.assertIn("repeating-linear-gradient", css)  # dashed for amber: pattern, not only colour
-
     def test_FR_PRO_06_the_authors_own_threads_are_notes_not_blockers(self):
         note = {"login": "dev", "resolved": False, "is_bot": False}
         reviewer = {"login": "ana", "resolved": False, "is_bot": False}
-        item = dict(pr(1, threads=[note, note]), author="dev")
+        item = dict(pr(1, threads=[note, note], decision="REVIEW_REQUIRED"), author="dev")
         self.assertEqual(self.texts(item, detail()), [])
         row = overview.build([item], {1: detail()}, {}, ({}, {}), "main")["rows"][0]
-        self.assertIsNone(overview.attention_level(row))  # so not marked as needing attention
-        self.assertNotIn("attn-", overview.render_row(row))
+        self.assertNotEqual(row["category"], "needs")  # notes never make it yours
         item = dict(pr(1, threads=[note, reviewer]), author="dev")
         self.assertEqual(self.texts(item, detail()), [("amber", "1 open review thread (from people)")])
 
@@ -333,7 +375,7 @@ class PageTest(unittest.TestCase):
         self.assertIn('[data-theme="dark"]', text)
         self.assertIn("prefers-color-scheme: dark", text)
         self.assertNotIn("Look at these first", text)  # attention is marked in the tree instead
-        self.assertIn("waiting for review: ana", text)
+        self.assertIn('<span class="why">review by ana</span>', text)
         self.assertNotIn("<details", text)  # nothing collapses
         self.assertNotIn("chev", text)
         self.assertNotRegex(text, r'<(?:link|img|script)[^>]+(?:src|href)=')
@@ -361,7 +403,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual(text.count('class="pr grid s-merged merged"'), 3)
         self.assertEqual(text.count('class="group g-stack all-merged"'), 1)  # M1; M2 still has an open PR
         self.assertEqual(text.count('class="group g-stack"'), 1)
-        self.assertIn('class="pr grid s-ci open attn-red card card-first card-last"', text)
+        self.assertIn('class="pr grid s-ci open needs card card-first card-last"', text)
         self.assertIn(".pr.merged .blockers { display: none; }", text)
 
     def test_FR_PRO_07_four_levels_project_milestone_stack_pr(self):
@@ -371,14 +413,14 @@ class PageTest(unittest.TestCase):
                           pr(202, title="[BIL M2-2] Next", base="m2-1", head="m2-2", draft=True),
                           pr(203, title="[BIL M2-3] Alone", head="m2-3", draft=True)],
                          {201: detail(), 202: detail(), 203: detail()})
-        self.assertIn('<span class="counts">3 open, 1 in review, 2 merged</span>', text)  # project
+        self.assertIn('<span class="counts">2 need you, 3 open, 2 merged</span>', text)  # two drafts ready
         m1 = re.search(r'<section class="milestone all-merged"><header class="grid">.*?</header>.*?</section>',
                        text).group(0)
         self.assertIn("<h2>M1</h2>", m1)  # dimmed, never collapsed: its rows are there
-        self.assertIn('<span class="counts">0 open, 0 in review, 2 merged</span>', m1)
+        self.assertIn('<span class="counts">0 need you, 0 open, 2 merged</span>', m1)
         self.assertEqual(m1.count('<li class="pr'), 2)
         m2 = re.search(r'<section class="milestone"><header class="grid">.*?</header>', text).group(0)
-        self.assertIn('<span class="counts">3 open, 1 in review, 0 merged</span>', m2)
+        self.assertIn('<span class="counts">2 need you, 3 open, 0 merged</span>', m2)
         self.assertEqual(text.count('<ul class="rows tree">'), 2)  # one per stack
         self.assertIn('<h3 class="grid"><span class="name">Not stacked</span></h3>', text)
         # The full code leads every row as a link; none without a prefix.
@@ -393,10 +435,10 @@ class PageTest(unittest.TestCase):
         self.assertIn(".pr.merged a.code {", text)
         # An open PR in the tree is a full row on a white card.
         row = re.search(r'<li class="pr grid s-review open card card-first".*?</li>', text).group(0)
-        self.assertEqual(re.findall(r'class="(mark|code|title|stage)"', row), ["mark", "code", "title", "stage"])
+        self.assertEqual(re.findall(r'class="(mark|code|title|stage)[ "]', row), ["mark", "code", "title", "stage"])
         self.assertNotIn("place", row)  # the headings give the place
         self.assertIn('<h3 class="grid"><span class="name">Stack</span></h3>', text)  # no ids, no count
-        self.assertNotIn(".pr.card + .pr.card", text)  # no separator lines inside a card
+        self.assertIn(".pr.card + .pr.card { border-top: 1px solid var(--line); }", text)  # a quiet hairline
         self.assertIn('<div class="trackrow grid">', text)  # the project counts share the grid too
 
     def test_FR_PRO_07_the_page_is_the_header_then_the_milestones(self):
@@ -459,7 +501,7 @@ class RunTest(unittest.TestCase):
         code, lines = self.run_main("--label", "billing")
         self.assertEqual(code, 0)
         self.assertEqual(len(lines), 1)
-        self.assertRegex(lines[0], r"^wrote .*prs\.html: 3 PRs, draft 1, CI 1, on QA 1; 2 need attention \(3 s\); "
+        self.assertRegex(lines[0], r"^wrote .*prs\.html: 3 PRs, draft 1, CI 1, on QA 1; 1 need you \(3 s\); "
                                    r"added \.ai-notes/ to \.git/info/exclude$")
         self.assertTrue((self.area / "prs.html").exists())
         exclude = (self.repo / ".git" / "info" / "exclude").read_text()
@@ -479,7 +521,8 @@ class RunTest(unittest.TestCase):
     def test_FR_PRO_08_verbose_lists_every_pr(self):
         _, lines = self.run_main("--label", "billing", "-v")
         self.assertEqual(len(lines), 4)
-        self.assertIn("#102 M1-2 stack draft | CI failing: lint", lines)
+        self.assertIn("#102 M1-2 stack draft draft | CI failing: lint", lines)  # red CI on a draft: not yours
+        self.assertIn("#103 M1-3 stack ci needs you | CI failing: lint", lines)
 
     def test_FR_PRO_08_failures_are_one_line(self):
         code, lines = self.run_main("--label", "billing", gh=FakeGh(fail="HTTP 401: Bad credentials"))

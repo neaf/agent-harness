@@ -9,7 +9,7 @@ The PR set is the union of the PR numbers in the area README's "start here" tabl
 --label or match --search, and every --pr. Structure comes from the notes table, the PR title prefix
 (`[ABC M1-3]`), the PRs' base branches and an optional `<area>/prs.json`. Live data comes from gh.
 
-Prints one line: `wrote <file>: <n> PRs, <counts by stage>; <k> need attention (<s> s)`. -v adds one line
+Prints one line: `wrote <file>: <n> PRs, <counts by stage>; <k> need you (<s> s)`. -v adds one line
 per PR. A gh failure prints `FAIL <cause>` and exits 1; bad arguments exit 2. Reads GitHub only.
 """
 import argparse, html, json, re, sys, time
@@ -18,7 +18,7 @@ from pathlib import Path
 
 # -I drops the script's folder from sys.path; resolve() follows the skill link (topics/macOS Python.md).
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "harness-common" / "scripts"))
-from github import Gh, GhError, checks, open_threads  # noqa: E402
+from github import Gh, GhError, checks, latest_checks, open_threads  # noqa: E402
 from git import Git, GitError  # noqa: E402
 from markdown import headings, split  # noqa: E402
 
@@ -34,7 +34,6 @@ STAGES = [
 STAGE_LABEL = dict(STAGES, closed="Closed")
 KNOWN_ONLY_FROM_NOTES = ("qa", "released")
 MERGED_STAGES = ("merged", "qa", "released")  # dimmed in the lists: nothing left to do on GitHub
-WORD_STAGES = ("review", "ready", "queue")  # the only stages a row names in words: someone has to act
 
 PREFIX = re.compile(r"\bM(\d+)-([A-Za-z0-9]+)\b")
 TITLE_PREFIX = re.compile(r"^\s*\[([^\]]*)\]\s*")
@@ -263,8 +262,7 @@ def blockers(pr, detail):
         found.append(("amber", f"{len(unresolved)}{more} open review thread{'s' if len(unresolved) != 1 else ''}"
                       + (f" ({human} from people)" if human and human != len(unresolved) else
                          " (from people)" if human else " (from bots)")))
-    if pr["requested"]:
-        found.append(("amber", "waiting for review: " + ", ".join(pr["requested"])))
+    # Pending reviewers are no chip: they are the reason line under Waiting ("review by ana").
     found.sort(key=lambda b: b[0] != "red")
     return found
 
@@ -289,6 +287,77 @@ def stage_of(pr, detail, default, extra):
     return "review", None
 
 
+CATEGORY_WORD = {"needs": "Needs you", "running": "Running", "waiting": "Waiting", "draft": "Draft",
+                 "merged": "Merged", "closed": "Closed"}
+
+
+def ordinal(n):
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
+def running_checks(rollup):
+    """Names of the checks whose newest run has not finished, in rollup order."""
+    names = []
+    for item in latest_checks(rollup):
+        unfinished = item.get("status") != "COMPLETED" if "status" in item else item.get("state") in ("PENDING",
+                                                                                                         "EXPECTED")
+        name = item.get("name") or item.get("context")
+        if unfinished and name not in names:
+            names.append(name)
+    return names
+
+
+def category(row, detail):
+    """(category, reason line): what the PR asks of you, one per PR, the first that applies wins
+    (storyboard-states.html, option C, decided 2026-11-30).
+
+    needs:   a review thread from anyone but the author, changes requested, a conflict, removed from the merge
+             queue, red CI out of draft; approved (or no review required) with green checks, out of the queue,
+             not on an open PR ("queue it"); a draft with green checks, nothing running, no open thread
+             ("mark it ready"). Red CI on a draft is not yours: the agent on the draft fixes it.
+    running: in the merge queue, or a check still running (a review bot's included). A rerun of a red check is
+             running: flaky red is never guessed.
+    waiting: reviewers requested and not answered, or sitting on a PR below that is still open.
+    draft:   any other draft. merged / closed: done.
+    """
+    if row["stage"] in MERGED_STAGES:
+        return "merged", ""
+    if row["stage"] == "closed":
+        return "closed", row["closed_reason"] or ""
+    rollup = detail["rollup"] if detail else []
+    if row["integration"]:  # never reviewed, queued or merged: only a conflict or red CI asks for you
+        pending, failing = checks(rollup)
+        if (detail and detail.get("merge_state") == "DIRTY") or (failing and not row["draft"]):
+            return "needs", ""
+        # A QA deploy counts as running only when it shows as a check.
+        return ("running", (running_checks(rollup) or [""])[0]) if pending and not row["draft"] else ("draft", "")
+    pending, failing = checks(rollup)
+    draft = row["draft"]
+    others = open_threads(row["threads"], row.get("author"))
+    conflict = bool(detail) and detail.get("merge_state") == "DIRTY"
+    unqueued = any(text.startswith("removed from the merge queue") for _, text in row["blockers"])
+    if others or row["review_decision"] == "CHANGES_REQUESTED" or conflict or unqueued or (failing and not draft):
+        return "needs", ""
+    if row["queue"]:
+        position = row["queue"].get("position")
+        return "running", f"merge queue, {ordinal(position)}" if position else "merge queue"
+    if pending:
+        names = running_checks(rollup)
+        return ("running", names[0] if len(names) == 1 else f"{len(names)} checks") if not draft else ("draft", "")
+    if draft:
+        if rollup and not failing:
+            return "needs", "mark it ready"
+        return "draft", ""
+    if row["requested"]:
+        return "waiting", "review by " + ", ".join(row["requested"])
+    parent = row.get("parent")
+    if parent is not None and parent["state"] == "OPEN":
+        return "waiting", f"on {ref(parent) or '#' + str(parent['number'])}"
+    if row["review_decision"] in ("APPROVED", None):
+        return "needs", "queue it"
+    return "waiting", "review"
+
+
 def build(prs, details, notes, grouping, default):
     """The report model: {"milestones": [{name, groups: [{kind, title, rows}]}], "rows": [...]}."""
     group_ms, group_stage = grouping
@@ -309,6 +378,8 @@ def build(prs, details, notes, grouping, default):
             row["blockers"] = [b for b in row["blockers"] if b[1].startswith(("CI failing", "conflicts"))]
         rows.append(row)
     link_parents(rows, default)
+    for row in rows:  # after the links: Waiting reads the PR below
+        row["category"], row["reason"] = category(row, details.get(row["number"]))
     milestones = {}
     for row in rows:
         milestones.setdefault(row["milestone"], []).append(row)
@@ -420,9 +491,9 @@ def counts(rows):
 
 
 def attention(rows):
-    open_rows = [r for r in rows if r["blockers"] and not r["integration"]]
-    return sorted(open_rows, key=lambda r: (not any(b[0] == "red" for b in r["blockers"]),
-                                            (r["milestone"] is None, r["milestone"] or ""), sort_key(r)))
+    """The PRs that need you, QA integration PRs left out, in milestone and merge order."""
+    return sorted((r for r in rows if r.get("category") == "needs" and not r["integration"]),
+                  key=lambda r: ((r["milestone"] is None, r["milestone"] or ""), sort_key(r)))
 
 
 # ---------- rendering ----------
@@ -456,35 +527,27 @@ def card_classes(rows, i):
                     + (["card-last"] if not is_open(i + 1) else []))
 
 
-def attention_level(row):
-    """"red" when a red blocker is on the row, "amber" for amber ones only, else None."""
-    levels = {level for level, _ in row["blockers"]}
-    return "red" if "red" in levels else "amber" if levels else None
-
-
 def render_row(row, card=""):
-    """One PR row: the stage shape, the code, the title as the link, the stage word; blockers on the line
-    below. No number or ticket on the row: the headings give the place, the tooltip gives the ids.
-    The stage word shows only where it asks for action (review, ready, queue); elsewhere the shape says
-    it and names it in its tooltip. An open PR is a full row ("open"), a merged or closed one a line.
-    A row that needs attention carries "attn-red" or "attn-amber": an edge marker drawn in the page CSS,
-    solid for red and dashed for amber, so its pattern and not only its colour tells them apart."""
-    stage = row["stage"]
-    label = STAGE_LABEL[stage] if stage in WORD_STAGES else ""
-    if stage == "queue" and row["queue"] and row["queue"].get("position"):
-        label = f"In queue, position {row['queue']['position']}"
-    tip = row["closed_reason"] or ""
+    """One PR row: the stage shape, the code, the title as the link, and on the right the one word that says
+    what the PR asks of you (Needs you, Running, Waiting, Draft, Merged), in the same place on every row,
+    with its reason line under it. Blockers on the line below the title. Only Needs you is loud (a red word
+    and a solid edge, "needs"); Running has a turning ring; the rest are quiet. No number or ticket on the
+    row: the headings give the place, the tooltip gives the ids."""
+    stage, cat = row["stage"], row.get("category") or "draft"
+    ring = '<span class="ring" aria-hidden="true"></span>' if cat == "running" else ""
+    reason = row.get("reason") or ""
     blocks = "".join(f'<li class="{level}">{e(text)}</li>' for level, text in row["blockers"])
     kind = " merged" if stage in MERGED_STAGES else " open" if row["state"] == "OPEN" else ""
-    level = attention_level(row)
-    kind += f" attn-{level}" if level else ""
+    kind += " needs" if cat == "needs" else ""
     return (
         f'<li class="pr grid s-{stage}{kind}{" " + card if card else ""}" data-depth="{row.get("depth", 0)}">'
         f'<span class="mark" title="{e(STAGE_LABEL[stage])}" aria-hidden="true"></span>'
         # The code first, like a Markdown inline code span, and the strongest thing on the row; also a link.
         + (pr_link(row, text=ref(row), cls="code") if ref(row) else '<span class="code none"></span>') +
         f'<span class="what">{pr_link(row)}</span>'
-        f'<span class="stage">{e(label)}{f"<small>{e(tip)}</small>" if tip else ""}</span>'
+        f'<span class="stage c-{cat}">{ring}{e(CATEGORY_WORD[cat])}</span>'
+        # The reason sits on the chip line, under the word, so it adds no height to the row.
+        + (f'<span class="why">{e(reason)}</span>' if reason else "")
         # An open row always has its chip line, empty when nothing blocks it, so every open row is as tall.
         + (f'<ul class="blockers">{blocks}</ul>' if blocks else
            '<ul class="blockers empty" aria-hidden="true"></ul>' if row["state"] == "OPEN" else "")
@@ -494,11 +557,11 @@ def render_row(row, card=""):
 
 
 def level_counts(rows):
-    """`N open, N in review, N merged` for a project or a milestone. QA integration and closed PRs left out."""
+    """`N need you, N open, N merged` for a project or a milestone. QA integration and closed PRs left out."""
     rows = [r for r in rows if not r["integration"] and r["stage"] != "closed"]
     merged = sum(1 for r in rows if r["stage"] in MERGED_STAGES)
-    review = sum(1 for r in rows if r["stage"] == "review")
-    return f"{len(rows) - merged} open, {review} in review, {merged} merged"
+    needs = sum(1 for r in rows if r.get("category") == "needs")
+    return f"{needs} need{'s' if needs == 1 else ''} you, {len(rows) - merged} open, {merged} merged"
 
 
 def name_stacks(model):
@@ -674,7 +737,7 @@ def summary(model, path, seconds, missing, excluded):
     if integration:
         parts.append(f"QA integration {integration}")
     line = (f"wrote {path}: {sum(tally.values())} PRs, {', '.join(parts) or 'none'}; "
-            f"{len(attention(model['rows']))} need attention ({seconds:.0f} s)")
+            f"{len(attention(model['rows']))} need you ({seconds:.0f} s)")
     if missing:
         line += f"; not found: {', '.join('#%d' % n for n in missing)}"
     if excluded:
@@ -687,7 +750,8 @@ def verbose_lines(model):
         for group in milestone["groups"]:
             for row in group["rows"]:
                 text = "; ".join(t for _, t in row["blockers"])
-                yield (f"#{row['number']} {ref(row) or '-'} {group['kind']} {row['stage']}"
+                said = CATEGORY_WORD[row["category"]].lower() + (f" ({row['reason']})" if row["reason"] else "")
+                yield (f"#{row['number']} {ref(row) or '-'} {group['kind']} {row['stage']} {said}"
                        + (f" | {text}" if text else ""))
 
 

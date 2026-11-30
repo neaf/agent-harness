@@ -204,6 +204,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-FW-14, -15 | P6 |
 | FR-PRO-01..09 | C14 on C4, C5, C6 |
 | FR-PRO-12 | C14 `page.html` (the shared grid); measured with C13's shell finder |
+| FR-PRO-13 | C14 `category`, `render_row`; design history in `skills/pr-overview/storyboard-states.html` |
 | FR-PRO-10 | P13 |
 | FR-QA-01..08, -10..-15 | P9 |
 | FR-QA-09 | C12 on C6 |

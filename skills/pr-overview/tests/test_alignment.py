@@ -38,9 +38,11 @@ window.addEventListener("load", function () {
     out.spread.push(Math.max.apply(null, lines) - Math.min.apply(null, lines));
     var chips = li.querySelector(".blockers:not(.empty)");
     if (chips) out.chips.push(left(chips));
-    if (li.classList.contains("open")) {  // content height: a card's end rows add padding, not content
-      var style = getComputedStyle(li), top = li.getBoundingClientRect().top + parseFloat(style.paddingTop);
-      out.heights.push(li.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+    if (li.classList.contains("open")) {  // content height: a card's end rows add padding, hairlines a border
+      var style = getComputedStyle(li), edge = parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop);
+      var top = li.getBoundingClientRect().top + edge;
+      out.heights.push(li.getBoundingClientRect().height - edge - parseFloat(style.paddingBottom)
+                       - parseFloat(style.borderBottomWidth));
       out.titleTop.push(baseline(title) - top);
     }
   });
