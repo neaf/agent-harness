@@ -207,7 +207,10 @@ class StackTest(unittest.TestCase):
         m2 = model["milestones"][1]["groups"]
         self.assertEqual(m2[0]["kind"], "stack")
         self.assertEqual(m2[0]["rows"][0]["parent"]["number"], 103)
-        self.assertIn("on top of", overview.group_title(m2[0]))
+        # Its base's stack has no name, so the head is named after the base, the ids in the tooltip.
+        self.assertEqual(overview.group_title(m2[0]),
+                         'On <a class="on" href="https://example.test/103" title="M1-3, #103">M1-3</a> '
+                         '<span class="span">1 PR</span>')
 
     def test_FR_PRO_03_stack_names_come_from_the_notes_and_carry_up_a_stack(self):
         self.assertEqual(overview.stack_name_of("T-1, #11, base M1-2, backend stack 900"), "Backend")
@@ -222,6 +225,12 @@ class StackTest(unittest.TestCase):
         names = [g.get("name") for m in model["milestones"] for g in m["groups"]]
         self.assertEqual(names, ["Backend", "Backend", None])
         self.assertTrue(overview.group_title(model["milestones"][2]["groups"][0]).startswith("Stack "))
+        head = overview.group_title(model["milestones"][1]["groups"][0])
+        self.assertTrue(head.startswith('Backend <span class="span">2 PRs, on <a class="on"'), head)
+        self.assertIn('title="M1-2, #102">M1 Backend</a>', head)
+        rows = {r["number"]: r for r in model["rows"]}
+        self.assertEqual((rows[201]["place"], rows[301]["place"]), ("M2 Backend", "M3 Stack"))
+        self.assertIn('<span class="place">M2 Backend</span>', overview.render_row(rows[201], attention_view=True))
 
     def test_FR_PRO_03_notes_and_grouping_fill_what_titles_lack(self):
         prs = [pr(7, title="Plain title", head="x"), pr(8, title="Another", base="x", head="y"), pr(9, title="Loose")]
@@ -272,7 +281,10 @@ class PageTest(unittest.TestCase):
 
     def test_FR_PRO_07_one_file_both_themes_links_and_no_network(self):
         text = self.page([pr(101, requested=["ana"]), pr(102, state="MERGED")], {101: detail()})
-        self.assertIn('href="https://example.test/101">#101</a>', text)
+        # The title is the link; the ids live only in its tooltip.
+        self.assertIn('<a class="title" href="https://example.test/101" title="M1-1, #101">Change 101</a>', text)
+        self.assertNotIn(">#101<", text)
+        self.assertNotIn('class="ref"', text)
         self.assertIn("Billing &lt;M1&gt;", text)
         self.assertIn('[data-theme="dark"]', text)
         self.assertIn("prefers-color-scheme: dark", text)
@@ -281,11 +293,17 @@ class PageTest(unittest.TestCase):
         self.assertNotRegex(text, r'<(?:link|img|script)[^>]+(?:src|href)=')
         self.assertNotIn("{{", text)
 
-    def test_FR_PRO_07_unknown_late_stages_are_named(self):
-        text = self.page([pr(102, state="MERGED")])
-        self.assertIn("On QA, not known", text)
+    def test_FR_PRO_07_the_stage_bar_alone_with_tooltips(self):
+        prs = [pr(101, draft=True), pr(102, draft=True), pr(103, decision="REVIEW_REQUIRED"), pr(104, state="MERGED")]
+        text = self.page(prs, {101: detail(), 102: detail(), 103: detail()})
+        track = re.search(r'<div class="track".*?</div>', text).group(0)
+        self.assertEqual(re.findall(r'title="([^"]+)"', track), ["2 drafts", "1 in review", "1 merged"])
+        self.assertIn('aria-label="2 drafts, 1 in review, 1 merged"', track)
+        self.assertNotIn('class="legend"', text)
+        self.assertNotIn("not known", text.split("<footer>")[0])
+        self.assertIn('<span class="mark" title="Draft"', text)  # each shape explains itself
         self.assertIn("GitHub does not know these", text)
-        self.assertNotIn("On QA, not known", self.page([pr(102, state="MERGED")], known=("qa", "released")))
+        self.assertNotIn("GitHub does not know", self.page([pr(104, state="MERGED")], known=("qa", "released")))
 
     def test_FR_PRO_07_merged_rows_and_all_merged_stacks_are_dimmed(self):
         retargeted = [{"kind": "base", "previous": "bil-1"}]
@@ -314,10 +332,11 @@ class PageTest(unittest.TestCase):
                       '<span class="counts">3 open, 1 in review, 0 merged</span>', text)
         self.assertEqual(text.count('<ul class="rows tree">'), 2)  # one per stack
         self.assertIn("<h3>Not stacked</h3>", text)
-        row = re.search(r'<li class="pr s-review".*?</li>', text).group(0)
-        self.assertLess(row.index('class="ref"'), row.index('class="title"'))
-        self.assertLess(row.index('class="stage"'), row.index('class="num"'))
-        self.assertNotIn('class="group g-stack"><h3', text.split("Look at these first")[0])
+        tree = text.split("</section>", 1)[1]  # past "Look at these first"
+        row = re.search(r'<li class="pr s-review".*?</li>', tree).group(0)
+        self.assertEqual(re.findall(r'class="(mark|title|stage)"', row), ["mark", "title", "stage"])
+        self.assertNotIn("place", row)  # the headings give the place in the tree
+        self.assertIn('<h3>Stack <span class="span">2 PRs</span></h3>', text)  # no ids in a stack head
 
     def test_FR_PRO_07_nothing_in_the_way(self):
         self.assertIn("Nothing in the way", self.page([pr(102, state="MERGED")]))

@@ -432,27 +432,33 @@ def ref(row):
     return f"{row['milestone']}-{row['order']}" if row["milestone"] and row["order"] else ""
 
 
-def pr_link(row):
-    return f'<a class="num" href="{e(row["url"])}">#{row["number"]}</a>'
+def ids(row):
+    """`M1-10, #123, ABC-79`: the ids a person rarely needs, kept for the title's tooltip."""
+    return ", ".join([x for x in [ref(row), f"#{row['number']}"] if x] + TICKET.findall(row["ticket"] or ""))
+
+
+def pr_link(row, text=None, cls="title"):
+    """The PR's title (or `text`) as the link to it, its ids in the native tooltip."""
+    return f'<a class="{cls}" href="{e(row["url"])}" title="{e(ids(row))}">{e(text or row["title"])}</a>'
 
 
 def render_row(row, attention_view=False):
-    """One PR row: mark, prefix, title, stage, number as a link; blockers on the line below the title."""
+    """One PR row: the stage shape, the title as the link, the stage word; blockers on the line below.
+    No prefix, number or ticket on the row: the headings give the place, the tooltip gives the ids.
+    In "Look at these first", which has no headings, a quiet place line (milestone and stack) follows."""
     stage = row["stage"]
     label = STAGE_LABEL[stage]
     if stage == "queue" and row["queue"] and row["queue"].get("position"):
         label = f"In queue, position {row['queue']['position']}"
     tip = row["closed_reason"] or ""
     blocks = "".join(f'<li class="{level}">{e(text)}</li>' for level, text in row["blockers"])
-    meta = e(" + ".join(TICKET.findall(row["ticket"] or "")))
     depth = 0 if attention_view else row.get("depth", 0)
+    place = f' <span class="place">{e(row["place"])}</span>' if attention_view and row.get("place") else ""
     return (
         f'<li class="pr s-{stage}{" merged" if stage in MERGED_STAGES else ""}" style="--depth:{depth}">'
-        f'<span class="mark" aria-hidden="true"></span>'
-        f'<span class="ref">{e(ref(row))}</span>'
-        f'<span class="title">{e(row["title"])}{f" <span class=meta>{meta}</span>" if meta else ""}</span>'
+        f'<span class="mark" title="{e(STAGE_LABEL[stage])}" aria-hidden="true"></span>'
+        f'<span class="what">{pr_link(row)}{place}</span>'
         f'<span class="stage">{e(label)}{f"<small>{e(tip)}</small>" if tip else ""}</span>'
-        f'{pr_link(row)}'
         + (f'<ul class="blockers">{blocks}</ul>' if blocks else "")
         + "</li>"
     )
@@ -472,15 +478,30 @@ def name_stacks(model):
     name_of = {}
     for milestone in model["milestones"]:
         for group in milestone["groups"]:
-            if group["kind"] != "stack":
-                continue
-            name = next((r["note_stack_name"] for r in group["rows"] if r.get("note_stack_name")), None)
-            parent = group["rows"][0]["parent"]
-            if name is None and parent is not None:
-                name = name_of.get(parent["number"])
-            group["name"] = name
+            if group["kind"] == "stack":
+                name = next((r["note_stack_name"] for r in group["rows"] if r.get("note_stack_name")), None)
+                parent = group["rows"][0]["parent"]
+                if name is None and parent is not None:
+                    name = name_of.get(parent["number"])
+                group["name"] = name
+                for row in group["rows"]:
+                    name_of[row["number"]] = name
+            # The place a row shows where no heading gives it ("Look at these first").
             for row in group["rows"]:
-                name_of[row["number"]] = name
+                where = (group.get("name") or (head_name(group) if group["kind"] == "stack" else None)
+                         or {"single": "not stacked", "integration": "QA integration", "closed": "closed"}.get(
+                             group["kind"], ""))
+                row["place"] = " ".join(x for x in [milestone["name"], where] if x)
+
+
+def head_name(group):
+    """A stack's name for its head: its own, else `On <base>` after the PR it sits on, else "Stack"."""
+    parent = group["rows"][0]["parent"]
+    if group.get("name"):
+        return group["name"]
+    if parent is not None:
+        return f"On {ref(parent)}" if ref(parent) else f"On #{parent['number']}"
+    return "Stack"
 
 
 def group_title(group):
@@ -489,30 +510,36 @@ def group_title(group):
     if group["kind"] != "stack":
         return {"single": "Not stacked", "integration": "QA integration, never merged",
                 "closed": "Closed or replaced"}[group["kind"]]
-    refs = [ref(r) for r in rows if ref(r)]
-    span = f"{refs[0]} to {refs[-1]}" if len(refs) > 1 else (refs[0] if refs else f"#{rows[0]['number']}")
+    # No ids in the head: a count, and what it sits on as a link whose tooltip holds the ids.
+    n = len(rows)
+    span = f"{n} PR{'s' if n != 1 else ''}"
     parent = rows[0]["parent"]
-    below = ""
-    if parent is not None:
-        below = (f', on top of <a href="{e(parent["url"])}">#{parent["number"]}</a>'
-                 f'{" " + e(ref(parent)) if ref(parent) else ""}')
-    name = group.get("name")
-    return (f'{e(name) if name else "Stack"} <span class="span">{e(span)}{below}</span>')
+    if parent is not None and group.get("name"):
+        span += f', on {pr_link(parent, text=parent.get("place") or parent["title"], cls="on")}'
+    elif parent is not None:  # named after its base: the name is the link
+        return (f'On {pr_link(parent, text=head_name(group)[3:], cls="on")} '
+                f'<span class="span">{span}</span>')
+    return f'{e(head_name(group))} <span class="span">{span}</span>'
 
 
-def strip(tally, known):
-    total = sum(tally.get(key, 0) for key, _ in STAGES) or 1
-    bar, legend = [], []
-    for key, label in STAGES:
-        n = tally.get(key, 0)
-        if n:
-            bar.append(f'<span class="seg s-{key}" style="flex:{n}" title="{e(label)}: {n}"></span>')
-        unknown = key in KNOWN_ONLY_FROM_NOTES and key not in known
-        text = f"{e(label)}, not known" if unknown and not n else f"<b>{n}</b> {e(label)}"
-        legend.append(f'<li class="s-{key}{" zero" if not n else ""}"><span class="mark" aria-hidden="true"></span>'
-                      f'{text}</li>')
-    return (f'<div class="track" role="img" aria-label="PRs by stage">{"".join(bar)}</div>'
-            f'<ul class="legend">{"".join(legend)}</ul>'), total
+SEGMENT_TIP = {"draft": ("draft", "drafts"), "ci": ("in CI", "in CI"), "review": ("in review", "in review"),
+               "ready": ("ready to queue", "ready to queue"), "queue": ("in queue", "in queue"),
+               "merged": ("merged", "merged"), "qa": ("on QA", "on QA"), "released": ("released", "released")}
+
+
+def stage_tip(key, n):
+    """`15 drafts`, `1 in review`: the native tooltip of one bar segment."""
+    one, many = SEGMENT_TIP[key]
+    return f"{n} {one if n == 1 else many}"
+
+
+def strip(tally):
+    """The stage bar alone: one segment per stage that has PRs, its count in a native tooltip. No legend."""
+    shown = [key for key, _ in STAGES if tally.get(key)]
+    bar = "".join(f'<span class="seg s-{k}" style="flex:{tally[k]}" title="{e(stage_tip(k, tally[k]))}"></span>'
+                  for k in shown)
+    label = ", ".join(stage_tip(k, tally[k]) for k in shown)
+    return f'<div class="track" role="img" aria-label="{e(label)}">{bar}</div>'
 
 
 def mini(tally):
@@ -524,7 +551,8 @@ def render(model, meta):
     rows = model["rows"]
     tally = counts(rows)
     known = {r["stage"] for r in rows} | set(meta.get("known_stages", ()))
-    track, _ = strip(tally, known)
+    track = strip(tally)
+    name_stacks(model)  # before any row: rows in "Look at these first" show their place
     need = attention(rows)
     parts = []
     if need:
@@ -536,7 +564,6 @@ def render(model, meta):
         parts.append('<section class="attention calm"><h2>Nothing in the way</h2>'
                      '<p class="lede">No open PR has failing checks, open threads, pending reviewers or a stale base.</p>'
                      '</section>')
-    name_stacks(model)
     # Project > milestone > stack > PR: a section head, then a named group, then rows on a 1px tree guide.
     for milestone in model["milestones"]:
         ms_rows = [r for g in milestone["groups"] for r in g["rows"]]

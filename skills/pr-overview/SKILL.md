@@ -48,12 +48,12 @@ Nothing has to be written for the report. It uses what already exists, in this o
 
 The list reads as four nested levels, each with one look. Indentation and 1px tree guides carry the levels, not boxes in boxes:
 
-1. **Project:** the page title, with one line of counts: `N open, N in review, N merged`. QA integration and closed PRs are not counted. Under it is a stage track: how many PRs are in each stage, with a shape per stage, so it reads without colour.
+1. **Project:** the page title, with one line of counts: `N open, N in review, N merged`. QA integration and closed PRs are not counted. Under it is the stage bar alone, with no legend. Each segment's native tooltip gives its count ("15 drafts", "1 in review"), and a stage with no PRs draws nothing.
 2. **Milestone:** `M0`, `M1`, ... as section heads, PRs with none last, each with the same counts and a small stage bar. A milestone whose PRs are all merged is dimmed and collapsed to its head line; a click opens it.
-3. **Stack:** a named head under its milestone, such as "Backend", then its prefix range and the PR it sits on when that PR is in another milestone. The name comes from the notes (`backend stack 12`, `frontend stack bottom`). A stack without one takes the name of the stack it sits on, else reads "Stack". Its PRs follow indented in merge order, joined by a 1px tree guide. Then come "Not stacked", "QA integration, never merged" and "Closed or replaced".
-4. **PR:** one row: the stage mark, the prefix (`M1-7`), the title and ticket, the stage, then the number as a link. Blockers sit on the line below.
+3. **Stack:** a named head under its milestone, such as "Backend", then its PR count. When it sits on another milestone's PR, a link follows, such as "on M1 Backend". The name comes from the notes (`backend stack 12`, `frontend stack bottom`). A stack without one takes the name of the stack it sits on. If that stack has no name either, the head is named after the PR it sits on, such as "On M1-10" (its prefix, else its number), linked to that PR. Its PRs follow indented in merge order, joined by a 1px tree guide. Then come "Not stacked", "QA integration, never merged" and "Closed or replaced".
+4. **PR:** one row: the stage shape (its tooltip names the stage), the title as the link to the PR, and the stage word. Blockers sit on the line below. A row shows no prefix, number or ticket. The headings give the place, and the title's tooltip holds `M1-7, #123, ABC-12` for when they are needed.
 
-"Look at these first" stays above the milestones, in the one box on the page: every open PR with a blocker, red ones first, then in merge order. Start there.
+"Look at these first" stays above the milestones, in the one box on the page: every open PR with a blocker, red ones first, then in merge order. Start there. With no headings around it, each row there adds its place in quiet text, such as "M1 Frontend".
 - Merged rows (merged, on QA, released) are dimmed: one low-contrast grey, no colour accents and no blocker marks. A stack whose PRs are all merged is dimmed with its header. The eye lands only on the open PRs.
 
 Stages, in order. A PR has exactly one:
