@@ -216,7 +216,7 @@ class CategoryTest(unittest.TestCase):
         css = overview.TEMPLATE.read_text()
         self.assertIn("animation: spin 1.6s linear infinite", css)
         self.assertIn("@media (prefers-reduced-motion: reduce) { .ring { animation: none; } }", css)
-        self.assertIn(".pr.card + .pr.card { border-top: 1px solid var(--line); }", css)  # the hairline
+        self.assertIn("border-top: 1px solid var(--hair)", css)  # the hairline
         cards = [pr(1, state="MERGED"), pr(2), pr(3), pr(4, state="MERGED"), pr(5)]
         self.assertEqual([overview.card_classes(cards, i) for i in range(5)],
                          ["", "card card-first", "card card-last", "", "card card-first card-last"])
@@ -437,15 +437,17 @@ class PageTest(unittest.TestCase):
         self.assertIn(code, row)
         self.assertLess(row.index('class="code"'), row.index('class="title"'))
         self.assertIn('<span class="code none"></span>', overview.render_row(rows[9]))
-        self.assertIn("font: 700 13px/1.35 ui-monospace", text)  # bold monospace, like an inline code span
+        self.assertIn("font: 700 13px/20px ui-monospace", text)  # bold monospace, like an inline code span
         self.assertIn(".pr.merged a.code {", text)
         # An open PR in the tree is a full row on a white card.
         row = re.search(r'<li class="pr grid s-review open card card-first".*?</li>', text).group(0)
         self.assertEqual(re.findall(r'class="(mark|code|title|stage)[ "]', row), ["mark", "code", "title", "stage"])
         self.assertNotIn("place", row)  # the headings give the place
         self.assertIn('<h3 class="grid"><span class="name">Stack</span></h3>', text)  # no ids, no count
-        self.assertIn(".pr.card + .pr.card { border-top: 1px solid var(--line); }", text)  # a quiet hairline
+        self.assertIn(".pr.card + .pr.card::after {", text)  # a quiet hairline
         self.assertIn('<div class="trackrow grid">', text)  # the project counts share the grid too
+        self.assertEqual(text.count('class="track"'), 1)  # the project's bar is the only bar
+        self.assertNotIn('class="mini"', text)
 
     def test_FR_PRO_07_the_page_is_the_header_then_the_milestones(self):
         text = self.page([pr(102, state="MERGED")])

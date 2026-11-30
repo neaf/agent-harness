@@ -636,11 +636,6 @@ def strip(tally):
     return f'<div class="track" role="img" aria-label="{e(label)}">{bar}</div>'
 
 
-def mini(tally):
-    segs = "".join(f'<span class="seg s-{k}" style="flex:{tally[k]}"></span>' for k, _ in STAGES if tally.get(k))
-    return f'<span class="mini" aria-hidden="true">{segs}</span>'
-
-
 def render(model, meta):
     rows = model["rows"]
     tally = counts(rows)
@@ -667,13 +662,14 @@ def render(model, meta):
         parts.append(
             f'<section class="milestone{" all-merged" if settled else ""}">'
             f'<header class="grid"><h2>{e(name)}</h2>'
-            f'{mini(counts(ms_rows))}<span class="counts">{level_counts(ms_rows)}</span>'
+            f'<span class="counts">{level_counts(ms_rows)}</span>'
             f'</header>{"".join(groups_html)}</section>')
     unknown = [STAGE_LABEL[k] for k in KNOWN_ONLY_FROM_NOTES if k not in known]
     notes_line = (f'{" and ".join(unknown)}: GitHub does not know these. Mark them in the notes table status '
                   f'or in <code>{GROUPING}</code> beside this file.') if unknown else ""
     integration = sum(1 for r in rows if r["integration"])
-    track = f'<div class="trackrow grid">{track}<span class="counts">{level_counts(rows)}</span></div>'
+    track = (f'<div class="trackrow grid"><div class="bar">{track}'
+             f'<span class="counts">{level_counts(rows)}</span></div></div>')
     sub = (f'{len(rows) - integration} pull requests'
            + (f' and {integration} QA integration PR{"s" if integration != 1 else ""}' if integration else "")
            + f' in <a href="https://github.com/{e(meta["repo"])}">{e(meta["repo"])}</a>, read {e(meta["when"])}')
