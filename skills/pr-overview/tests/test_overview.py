@@ -207,7 +207,21 @@ class StackTest(unittest.TestCase):
         m2 = model["milestones"][1]["groups"]
         self.assertEqual(m2[0]["kind"], "stack")
         self.assertEqual(m2[0]["rows"][0]["parent"]["number"], 103)
-        self.assertIn("on top of", overview.group_title(m2[0], None))
+        self.assertIn("on top of", overview.group_title(m2[0]))
+
+    def test_FR_PRO_03_stack_names_come_from_the_notes_and_carry_up_a_stack(self):
+        self.assertEqual(overview.stack_name_of("T-1, #11, base M1-2, backend stack 900"), "Backend")
+        self.assertEqual(overview.stack_name_of("base master, frontend stack bottom"), "Frontend")
+        self.assertIsNone(overview.stack_name_of("stack 900 bottom; the stack is green"))
+        prs = [pr(101), pr(102, base="bil-1"), pr(201, title="[BIL M2-1] Next", base="bil-2", head="m2-1"),
+               pr(202, title="[BIL M2-2] More", base="m2-1", head="m2-2"), pr(301, title="[BIL M3-1] Alone",
+                                                                             head="m3-1"),
+               pr(302, title="[BIL M3-2] Two", base="m3-1", head="m3-2")]
+        model = self.model(prs, notes={102: {"stack_name": "Backend"}})
+        overview.name_stacks(model)
+        names = [g.get("name") for m in model["milestones"] for g in m["groups"]]
+        self.assertEqual(names, ["Backend", "Backend", None])
+        self.assertTrue(overview.group_title(model["milestones"][2]["groups"][0]).startswith("Stack "))
 
     def test_FR_PRO_03_notes_and_grouping_fill_what_titles_lack(self):
         prs = [pr(7, title="Plain title", head="x"), pr(8, title="Another", base="x", head="y"), pr(9, title="Loose")]
@@ -285,6 +299,25 @@ class PageTest(unittest.TestCase):
         self.assertEqual(text.count('class="group g-stack"'), 1)
         self.assertIn('class="pr s-ci"', text)
         self.assertIn(".pr.merged .blockers { display: none; }", text)
+
+    def test_FR_PRO_07_four_levels_project_milestone_stack_pr(self):
+        retargeted = [{"kind": "base", "previous": "bil-1"}]
+        text = self.page([pr(101, state="MERGED"), pr(102, state="MERGED", events=retargeted),
+                          pr(201, title="[BIL M2-1] Open", head="m2-1", decision="REVIEW_REQUIRED"),
+                          pr(202, title="[BIL M2-2] Next", base="m2-1", head="m2-2", draft=True),
+                          pr(203, title="[BIL M2-3] Alone", head="m2-3", draft=True)],
+                         {201: detail(), 202: detail(), 203: detail()})
+        self.assertIn('<span class="counts">3 open, 1 in review, 2 merged</span>', text)  # project
+        self.assertIn('<details class="milestone all-merged"><summary><h2>M1</h2>'
+                      '<span class="counts">0 open, 0 in review, 2 merged</span>', text)  # collapsed
+        self.assertIn('<details class="milestone" open><summary><h2>M2</h2>'
+                      '<span class="counts">3 open, 1 in review, 0 merged</span>', text)
+        self.assertEqual(text.count('<ul class="rows tree">'), 2)  # one per stack
+        self.assertIn("<h3>Not stacked</h3>", text)
+        row = re.search(r'<li class="pr s-review".*?</li>', text).group(0)
+        self.assertLess(row.index('class="ref"'), row.index('class="title"'))
+        self.assertLess(row.index('class="stage"'), row.index('class="num"'))
+        self.assertNotIn('class="group g-stack"><h3', text.split("Look at these first")[0])
 
     def test_FR_PRO_07_nothing_in_the_way(self):
         self.assertIn("Nothing in the way", self.page([pr(102, state="MERGED")]))

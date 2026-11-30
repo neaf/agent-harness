@@ -40,6 +40,9 @@ TITLE_PREFIX = re.compile(r"^\s*\[([^\]]*)\]\s*")
 PR_REF = re.compile(r"#(\d{1,9})\b")
 BASE_NOTE = re.compile(r"\bbase\s+(#\d+|M\d+-[A-Za-z0-9]+\b|`[^`]+`|[A-Za-z0-9][\w./-]*[\w/])")
 STACK_NOTE = re.compile(r"\bstack\s+#?(\d+)\b")
+STACK_NAME = re.compile(r"\b([A-Za-z][A-Za-z-]+)\s+stack\b")
+NOT_A_NAME = {"the", "a", "an", "this", "that", "same", "one", "each", "whole", "full", "github", "its", "our",
+              "new", "old", "of", "in", "on", "to", "from", "and", "or", "gh", "whose", "which", "per"}
 TICKET = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b")  # tracker ids such as ABC-12; other notes text is not shown
 SHARD = re.compile(r"^(.*?)\s*\((\d+)\)$")
 
@@ -81,6 +84,15 @@ def start_here_lines(lines):
         return lines, []
     return ([line for i, line in enumerate(lines) if i in inside],
             [line if i not in inside else "" for i, line in enumerate(lines)])
+
+
+def stack_name_of(cell):
+    """"Backend" from a "backend stack 12" or "frontend stack bottom" note, else None."""
+    for match in STACK_NAME.finditer(cell):
+        word = match.group(1).lower()
+        if word not in NOT_A_NAME:
+            return word[0].upper() + word[1:]
+    return None
 
 
 def parse_base(text):
@@ -128,10 +140,11 @@ def parse_notes(text):
                 said = next((m for m in map(BASE_NOTE.search, cells) if m), None)
                 base = parse_base(said.group(1)) if said else None
             stack = next((m.group(1) for m in map(STACK_NOTE.search, cells) if m), None)
+            stack_name = next((n for n in (stack_name_of(c) for c in cells) if n), None)
             fields = {
                 "prefix": prefix and (f"M{prefix.group(1)}", prefix.group(2)),
                 "ticket": column(header, cells, "ticket").strip("` ") or None,
-                "base": base, "stack": stack,
+                "base": base, "stack": stack, "stack_name": stack_name,
                 "status": column(header, cells, "status", "state") or None,
             }
             if number not in notes:
@@ -285,7 +298,8 @@ def build(prs, details, notes, grouping, default):
         prefix = prefix or note.get("prefix")
         milestone = prefix[0] if prefix else group_ms.get(pr["number"])
         row = dict(pr, title=title, milestone=milestone, order=prefix[1] if prefix else None,
-                   ticket=note.get("ticket"), note_base=note.get("base"), note_stack=note.get("stack"))
+                   ticket=note.get("ticket"), note_base=note.get("base"), note_stack=note.get("stack"),
+                   note_stack_name=note.get("stack_name"))
         extra = group_stage.get(pr["number"]) or notes_stage(note.get("status"))
         row["stage"], row["closed_reason"] = stage_of(pr, details.get(pr["number"]), default, extra)
         row["blockers"] = blockers(pr, details.get(pr["number"])) if pr["state"] == "OPEN" else []
@@ -423,6 +437,7 @@ def pr_link(row):
 
 
 def render_row(row, attention_view=False):
+    """One PR row: mark, prefix, title, stage, number as a link; blockers on the line below the title."""
     stage = row["stage"]
     label = STAGE_LABEL[stage]
     if stage == "queue" and row["queue"] and row["queue"].get("position"):
@@ -435,27 +450,54 @@ def render_row(row, attention_view=False):
         f'<li class="pr s-{stage}{" merged" if stage in MERGED_STAGES else ""}" style="--depth:{depth}">'
         f'<span class="mark" aria-hidden="true"></span>'
         f'<span class="ref">{e(ref(row))}</span>'
-        f'{pr_link(row)}'
         f'<span class="title">{e(row["title"])}{f" <span class=meta>{meta}</span>" if meta else ""}</span>'
         f'<span class="stage">{e(label)}{f"<small>{e(tip)}</small>" if tip else ""}</span>'
+        f'{pr_link(row)}'
         + (f'<ul class="blockers">{blocks}</ul>' if blocks else "")
         + "</li>"
     )
 
 
-def group_title(group, rows_by_id):
+def level_counts(rows):
+    """`N open, N in review, N merged` for a project or a milestone. QA integration and closed PRs left out."""
+    rows = [r for r in rows if not r["integration"] and r["stage"] != "closed"]
+    merged = sum(1 for r in rows if r["stage"] in MERGED_STAGES)
+    review = sum(1 for r in rows if r["stage"] == "review")
+    return f"{len(rows) - merged} open, {review} in review, {merged} merged"
+
+
+def name_stacks(model):
+    """Sets group["name"] on each stack: the notes' stack name ("backend stack 12" gives Backend), else the
+    name of the stack its bottom sits on, else None."""
+    name_of = {}
+    for milestone in model["milestones"]:
+        for group in milestone["groups"]:
+            if group["kind"] != "stack":
+                continue
+            name = next((r["note_stack_name"] for r in group["rows"] if r.get("note_stack_name")), None)
+            parent = group["rows"][0]["parent"]
+            if name is None and parent is not None:
+                name = name_of.get(parent["number"])
+            group["name"] = name
+            for row in group["rows"]:
+                name_of[row["number"]] = name
+
+
+def group_title(group):
+    """The stack level's head: its name, then its prefix range and what it sits on, quieter."""
     rows = group["rows"]
-    if group["kind"] == "stack":
-        refs = [ref(r) for r in rows if ref(r)]
-        span = f"{refs[0]} to {refs[-1]}" if len(refs) > 1 else (refs[0] if refs else f"#{rows[0]['number']}")
-        parent = rows[0]["parent"]
-        below = ""
-        if parent is not None:
-            below = (f' <span class="on">on top of <a href="{e(parent["url"])}">#{parent["number"]}</a>'
-                     f'{" " + e(ref(parent)) if ref(parent) else ""}</span>')
-        return f"Stack {e(span)}{below}"
-    return {"single": "Not stacked", "integration": "QA integration, never merged",
-            "closed": "Closed or replaced"}[group["kind"]]
+    if group["kind"] != "stack":
+        return {"single": "Not stacked", "integration": "QA integration, never merged",
+                "closed": "Closed or replaced"}[group["kind"]]
+    refs = [ref(r) for r in rows if ref(r)]
+    span = f"{refs[0]} to {refs[-1]}" if len(refs) > 1 else (refs[0] if refs else f"#{rows[0]['number']}")
+    parent = rows[0]["parent"]
+    below = ""
+    if parent is not None:
+        below = (f', on top of <a href="{e(parent["url"])}">#{parent["number"]}</a>'
+                 f'{" " + e(ref(parent)) if ref(parent) else ""}')
+    name = group.get("name")
+    return (f'{e(name) if name else "Stack"} <span class="span">{e(span)}{below}</span>')
 
 
 def strip(tally, known):
@@ -494,27 +536,30 @@ def render(model, meta):
         parts.append('<section class="attention calm"><h2>Nothing in the way</h2>'
                      '<p class="lede">No open PR has failing checks, open threads, pending reviewers or a stale base.</p>'
                      '</section>')
+    name_stacks(model)
+    # Project > milestone > stack > PR: a section head, then a named group, then rows on a 1px tree guide.
     for milestone in model["milestones"]:
         ms_rows = [r for g in milestone["groups"] for r in g["rows"]]
-        ms_tally = counts(ms_rows)
-        countable = sum(ms_tally.values())
-        done = sum(ms_tally.get(k, 0) for k in ("merged", "qa", "released"))
+        live = [r for r in ms_rows if not r["integration"] and r["stage"] != "closed"]
+        settled = bool(live) and all(r["stage"] in MERGED_STAGES for r in live)
         name = milestone["name"] or "No milestone"
         groups_html = []
         for group in milestone["groups"]:
             items = "".join(render_row(r) for r in group["rows"])
-            settled = all(r["stage"] in MERGED_STAGES for r in group["rows"])
-            groups_html.append(f'<div class="group g-{group["kind"]}{" all-merged" if settled else ""}">'
-                               f'<h3>{group_title(group, None)}</h3>'
-                               f'<ul class="rows">{items}</ul></div>')
+            all_merged = all(r["stage"] in MERGED_STAGES for r in group["rows"])
+            groups_html.append(
+                f'<div class="group g-{group["kind"]}{" all-merged" if all_merged else ""}">'
+                f'<h3>{group_title(group)}</h3>'
+                f'<ul class="rows{" tree" if group["kind"] == "stack" else ""}">{items}</ul></div>')
         parts.append(
-            f'<section class="milestone"><header><h2>{e(name)}</h2>{mini(ms_tally)}'
-            f'<span class="done">{done} of {countable} merged</span></header>{"".join(groups_html)}</section>')
+            f'<details class="milestone{" all-merged" if settled else ""}"{"" if settled else " open"}>'
+            f'<summary><h2>{e(name)}</h2><span class="counts">{level_counts(ms_rows)}</span>'
+            f'{mini(counts(ms_rows))}</summary>{"".join(groups_html)}</details>')
     unknown = [STAGE_LABEL[k] for k in KNOWN_ONLY_FROM_NOTES if k not in known]
     notes_line = (f'{" and ".join(unknown)}: GitHub does not know these. Mark them in the notes table status '
                   f'or in <code>{GROUPING}</code> beside this file.') if unknown else ""
     integration = sum(1 for r in rows if r["integration"])
-    sub = (f'{len(rows) - integration} pull requests'
+    sub = (f'<span class="counts">{level_counts(rows)}</span><br>{len(rows) - integration} pull requests'
            + (f' and {integration} QA integration PR{"s" if integration != 1 else ""}' if integration else "")
            + f' in <a href="https://github.com/{e(meta["repo"])}">{e(meta["repo"])}</a>, read {e(meta["when"])}')
     page = TEMPLATE.read_text()

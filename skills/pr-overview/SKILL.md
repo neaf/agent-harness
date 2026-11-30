@@ -46,10 +46,14 @@ Nothing has to be written for the report. It uses what already exists, in this o
 
 ## What the report shows
 
-- A stage track for the whole project: how many PRs are in each stage, with a shape per stage, so it reads without colour.
-- "Look at these first": every open PR with a blocker, red ones first, then in merge order. Start here.
-- One section per milestone (`M0`, `M1`, ...; PRs with none last), each with its stacks in merge order, then the PRs not stacked, the QA integration PRs, and the closed or replaced ones.
-- Per PR: prefix, number as a link, title, ticket, stage, blockers.
+The list reads as four nested levels, each with one look. Indentation and 1px tree guides carry the levels, not boxes in boxes:
+
+1. **Project:** the page title, with one line of counts: `N open, N in review, N merged`. QA integration and closed PRs are not counted. Under it is a stage track: how many PRs are in each stage, with a shape per stage, so it reads without colour.
+2. **Milestone:** `M0`, `M1`, ... as section heads, PRs with none last, each with the same counts and a small stage bar. A milestone whose PRs are all merged is dimmed and collapsed to its head line; a click opens it.
+3. **Stack:** a named head under its milestone, such as "Backend", then its prefix range and the PR it sits on when that PR is in another milestone. The name comes from the notes (`backend stack 12`, `frontend stack bottom`). A stack without one takes the name of the stack it sits on, else reads "Stack". Its PRs follow indented in merge order, joined by a 1px tree guide. Then come "Not stacked", "QA integration, never merged" and "Closed or replaced".
+4. **PR:** one row: the stage mark, the prefix (`M1-7`), the title and ticket, the stage, then the number as a link. Blockers sit on the line below.
+
+"Look at these first" stays above the milestones, in the one box on the page: every open PR with a blocker, red ones first, then in merge order. Start there.
 - Merged rows (merged, on QA, released) are dimmed: one low-contrast grey, no colour accents and no blocker marks. A stack whose PRs are all merged is dimmed with its header. The eye lands only on the open PRs.
 
 Stages, in order. A PR has exactly one:
