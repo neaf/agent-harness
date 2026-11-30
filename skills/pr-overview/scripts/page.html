@@ -78,16 +78,46 @@
   .s-ci .mark::before { border-radius: 2px; }
   .s-review .mark::before { background: linear-gradient(90deg, var(--c) 50%, var(--panel) 50%); }
   .s-ready .mark::before { border-radius: 2px; background: var(--c); }
-  .s-queue .mark::before { border: 0; background: var(--c); clip-path: polygon(50% 0, 100% 100%, 0 100%); border-radius: 0; }
+  .s-queue .mark::before { background: var(--c); inset: 2px; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--c); border: 0; }
   .s-merged .mark::before { background: var(--c); }
   .s-qa .mark::before { background: var(--c); border-radius: 1px; transform: scale(0.8) rotate(45deg); }
-  .s-released .mark::before { background: var(--c); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--c); }
+  .s-released .mark::before { background: var(--c); border-radius: 1px; transform: scale(0.7) rotate(45deg); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--c); }
   .s-closed .mark::before { border-radius: 0; border: 0; height: 1.5px; top: 5px; background: var(--c); }
   .legend .mark::before { background-color: var(--bg); }
   .legend .s-review .mark::before { background: linear-gradient(90deg, var(--c) 50%, var(--bg) 50%); }
   .legend .s-merged .mark::before, .legend .s-qa .mark::before, .legend .s-released .mark::before,
   .legend .s-ready .mark::before, .legend .s-queue .mark::before { background: var(--c); }
-  .legend .s-released .mark::before { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--c); }
+  .legend .s-released .mark::before, .legend .s-queue .mark::before { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--c); }
+
+  /* The metro map: the trunk on top, one 1px line per stack, stations by stage. */
+  .map .lede { max-width: 80ch; }
+  /* The map may be wider than the text column: it grows up to the window, centred, then scrolls. */
+  .metro-scroll {
+    overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    width: max-content; min-width: 100%; max-width: calc(100vw - 32px);
+    position: relative; left: 50%; transform: translateX(-50%);
+  }
+  .metro { display: block; font-family: inherit; }
+  .metro .band { fill: transparent; }
+  .metro .band.alt { fill: var(--bg); opacity: 0.55; }
+  .metro .band-name { font-size: 14px; font-weight: 600; fill: var(--ink); }
+  .metro .trunk { fill: none; stroke: var(--ink); stroke-width: 1; }
+  .metro .trunk-name { font-size: 12px; fill: var(--muted); }
+  .metro .line { fill: none; stroke: var(--rail); stroke-width: 1; }
+  .metro .feed { fill: none; stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 3; }
+  .metro .st, .map-legend .st { fill: var(--panel); stroke: var(--c); stroke-width: 1.5; }
+  .metro .st[data-fill], .map-legend .st[data-fill] { fill: var(--c); }
+  .metro .st-half, .metro .st-dot, .map-legend .st-half, .map-legend .st-dot { fill: var(--c); stroke: none; }
+  .metro .junction, .map-legend .junction { fill: var(--panel); stroke: var(--c); stroke-width: 1; }
+  .metro .bm, .map-legend .bm { fill: none; stroke-width: 1.25; stroke-linejoin: round; }
+  .metro .bm.red, .map-legend .bm.red { stroke: var(--red); }
+  .metro .bm.amber, .map-legend .bm.amber { stroke: var(--amber); }
+  .metro .bm.red[data-fill], .map-legend .bm.red[data-fill] { fill: var(--red); }
+  .metro .ref-label { font-size: 10.5px; fill: var(--muted); text-anchor: middle; }
+  .metro .num-label { font-size: 11px; font-weight: 600; fill: var(--link); text-anchor: middle; }
+  .metro a:focus-visible .num-label { text-decoration: underline; }
+  .map-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 13px; }
+  .map-legend li { display: flex; align-items: center; gap: 6px; }
 
   /* Sections */
   section { margin-top: 44px; }

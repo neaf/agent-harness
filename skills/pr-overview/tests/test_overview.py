@@ -232,6 +232,72 @@ class PageTest(unittest.TestCase):
         self.assertIn("Nothing in the way", self.page([pr(102, state="MERGED")]))
 
 
+class MapTest(unittest.TestCase):
+    """FR-PRO-11: the metro map."""
+
+    def prs(self):
+        return [
+            pr(101, state="MERGED"), pr(102, base="bil-1", decision="REVIEW_REQUIRED"),
+            pr(103, base="bil-2", draft=True, threads=[{"resolved": False, "is_bot": False}]),
+            pr(104, queue={"state": "QUEUED", "position": 1}),
+            pr(201, title="[BIL M2-1] Next", base="bil-3", head="m2-1", draft=True),
+            pr(199, title="[BIL M1-QA] Do not merge: review app", head="qa", draft=True),
+        ]
+
+    def model(self):
+        details = {102: detail(run_item("lint", "FAILURE"), merge_state="DIRTY")}
+        return overview.build(self.prs(), details, {}, ({}, {}), "main")
+
+    def test_FR_PRO_11_the_map_comes_first_and_is_one_inline_svg(self):
+        text = overview.render(self.model(), {"title": "T", "repo": "acme/shop", "when": "now", "command": "c"})
+        self.assertLess(text.index('<svg class="metro"'), text.index("Look at these first"))
+        self.assertEqual(text.count('<svg class="metro"'), 1)
+        self.assertIn('class="trunk"', text)
+        self.assertIn('<a href="https://example.test/103"><text class="num-label"', text)
+
+    def test_FR_PRO_11_station_shapes_by_stage(self):
+        self.assertNotIn("data-fill", overview.station("draft", 0, 0))
+        self.assertIn("data-fill", overview.station("merged", 0, 0))
+        self.assertIn("st-half", overview.station("review", 0, 0))
+        self.assertIn("st-dot", overview.station("queue", 0, 0))
+        self.assertTrue(overview.station("ci", 0, 0).startswith("<rect"))
+        shapes = {re.sub(r'class="[^"]*"', "", overview.station(k, 0, 0)) for k, _ in overview.STAGES}
+        self.assertEqual(len(shapes), len(overview.STAGES))
+
+    def test_FR_PRO_11_blocker_marks_differ_in_shape(self):
+        shapes = {re.sub(r'class="[^"]*"', "", overview.blocker_mark(k, "red", 0, 0)) for k, _ in overview.MARK_LABELS}
+        self.assertEqual(len(shapes), len(overview.MARK_LABELS))
+        self.assertEqual(overview.blocker_kind("CI failing: lint"), ("ci", "red"))
+        self.assertEqual(overview.blocker_kind("2 open review threads (from people)"), ("threads", "amber"))
+        svg = overview.render_map(self.model(), "main").split('<ul class="map-legend">')[0]
+        self.assertEqual(svg.count('class="bm red"'), 2)  # 102: CI failing and the conflict
+        self.assertIn('class="bm amber"', svg)            # 103: an open thread
+
+    def test_FR_PRO_11_bands_lines_junctions_and_continuations(self):
+        model = self.model()
+        bands, lanes, junctions, pos, _, _ = overview.map_layout(model)
+        self.assertEqual([b["name"] for b in bands], ["M1", "M2"])
+        self.assertLess(bands[0]["x"] + bands[0]["w"], bands[1]["x"])
+        stack = next(lane for lane in lanes if lane["kind"] == "stack" and lane["milestone"] == "M1")
+        self.assertEqual([r["number"] for r in stack["rows"]], [101, 102, 103])
+        xs = [pos[n][0] for n in (101, 102, 103)]
+        self.assertEqual(xs, sorted(xs))
+        self.assertEqual(pos[201][1], pos[103][1])  # M2-1 continues M1-3's line
+        self.assertGreater(pos[201][0], pos[103][0])
+        self.assertEqual([j["row"]["number"] for j in junctions], [199])
+        svg = overview.render_map(model, "main")
+        self.assertIn('class="junction', svg)
+        self.assertIn('class="feed"', svg)
+
+    def test_FR_PRO_11_a_merged_line_joins_the_trunk_again(self):
+        model = overview.build([pr(101, state="MERGED"), pr(102, state="MERGED", base="bil-1")], {}, {}, ({}, {}), "main")
+        line = re.search(r'<path class="line" d="([^"]+)"', overview.render_map(model, "main")).group(1)
+        self.assertTrue(line.endswith(f" {overview.MAP_TRUNK}"), line)
+
+    def test_FR_PRO_11_no_lines_no_map(self):
+        self.assertEqual(overview.render_map(overview.build([], {}, {}, ({}, {}), "main"), "main"), "")
+
+
 class FakeGh:
     def __init__(self, fail=None):
         self.fail, self.calls = fail, []

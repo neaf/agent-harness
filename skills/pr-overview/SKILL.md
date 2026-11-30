@@ -47,11 +47,12 @@ Nothing has to be written for the report. It uses what already exists, in this o
 ## What the report shows
 
 - A stage track for the whole project: how many PRs are in each stage, with a shape per stage, so it reads without colour.
+- A map, one inline SVG drawn like a metro map and read left to right. The default branch is the trunk along the top. Each milestone is a band. In a band, each stack is a line that leaves the trunk at its base and runs in merge order, one station per PR with its number as a link. A merged last station curves back into the trunk. A stack built on another milestone's PR starts from that station instead, on the same line when it continues a line's last station. PRs that are not stacked each have a short spur from the trunk. QA integration PRs are square junctions on the lane below, and dashed lines feed each stack's top into them. Small marks beside a station show its blockers, each with its own shape: a triangle for failing CI, a cross for a conflict, a square for changes requested or out of the queue, a bubble for open threads, a clock for waiting on review, a chevron for behind the base. Hover a station for its title and blockers. Closed PRs are left off the map. A map wider than the window scrolls.
 - "Look at these first": every open PR with a blocker, red ones first, then in merge order. Start here.
 - One section per milestone (`M0`, `M1`, ...; PRs with none last), each with its stacks in merge order, then the PRs not stacked, the QA integration PRs, and the closed or replaced ones.
 - Per PR: prefix, number as a link, title, ticket, stage, blockers.
 
-Stages, in order. A PR has exactly one:
+Stages, in order. A PR has exactly one. On the map and in the lists its mark is: draft a hollow circle, CI a hollow square, review a half-filled circle, ready a filled square, in queue a ringed dot, merged a filled circle, on QA a filled diamond, released a ringed diamond, closed a bar.
 
 | Stage | When |
 |---|---|
