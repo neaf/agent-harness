@@ -313,8 +313,8 @@ def category(row, detail):
 
     needs:   a review thread from anyone but the author, changes requested, a conflict, removed from the merge
              queue, red CI out of draft; approved (or no review required) with green checks, out of the queue,
-             not on an open PR ("queue it"); a draft with green checks, nothing running, no open thread
-             ("mark it ready"). Red CI on a draft is not yours: the agent on the draft fixes it.
+             not on an open PR ("queue it"); a draft with green checks, nothing running, no open thread, that is
+             the lowest open PR of its stack ("mark it ready"). Red CI on a draft is not yours: the agent on the draft fixes it.
     running: in the merge queue, or a check still running (a review bot's included). A rerun of a red check is
              running: flaky red is never guessed.
     waiting: reviewers requested and not answered, or sitting on a PR below that is still open.
@@ -345,7 +345,9 @@ def category(row, detail):
         names = running_checks(rollup)
         return ("running", names[0] if len(names) == 1 else f"{len(names)} checks") if not draft else ("draft", "")
     if draft:
-        if rollup and not failing:
+        # A green draft is yours only as the lowest open PR of its stack: everything below it merged.
+        below = row.get("parent")
+        if rollup and not failing and (below is None or below["state"] != "OPEN"):
             return "needs", "mark it ready"
         return "draft", ""
     if row["requested"]:

@@ -107,9 +107,9 @@
      1px edge. Edges are shadows, which take no space, so code and title keep the page columns on and off a
      card. Merged rows stay off the cards. */
   .pr.card { background: var(--panel); box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line); }
-  .pr.card-first { margin-top: 6px; padding-top: 14px; border-top-left-radius: 8px; border-top-right-radius: 8px;
+  .pr.card-first { margin-top: 6px; padding-top: 12px; border-top-left-radius: 8px; border-top-right-radius: 8px;
     box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 1px 0 var(--line); }
-  .pr.card-last { margin-bottom: 6px; padding-bottom: 14px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;
+  .pr.card-last { margin-bottom: 6px; padding-bottom: 12px; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px;
     box-shadow: inset 1px 0 0 var(--line), inset -1px 0 0 var(--line), inset 0 -1px 0 var(--line); }
   .pr.card-first.card-last { box-shadow: inset 0 0 0 1px var(--line); }
 
@@ -133,15 +133,20 @@
   /* PR rows. The tree guide runs through the shape column, so no column moves with depth. */
   .rows { position: relative; margin: 0; padding: 0; list-style: none; }
   /* An open PR is a full row with air around it; a merged one is a compact line. Same type sizes. */
-  .pr { position: relative; padding: 4px 0; line-height: 1.6; }
-  .pr.open { padding: 10px 0; }
+  .pr { position: relative; padding: 4px 0; line-height: 1.5; }
+  .pr.open { padding: 8px 0; }
+  /* The guide runs through the shapes and across a card's edge without a gap: a card's first row reaches up
+     over the card's top margin, and the row after a card reaches up over its bottom margin. It ends at the
+     last shape's centre (padding plus half a line). */
   .tree > .pr::before {
     content: ""; position: absolute; left: calc(var(--x-mark) + 5px); top: 0; bottom: 0; border-left: 1px solid var(--rail);
   }
   .tree > .pr:first-child::before { top: -6px; }
-  .tree > .pr:last-child::before { bottom: auto; height: 16px; }
-  .tree > .pr.open:last-child::before { height: 22px; }
-  .tree > .pr.card-first:last-child::before { height: 26px; }
+  .tree > .pr.card-first::before, .tree > .pr.card-last + .pr::before { top: -6px; }
+  .tree > .pr.card-last:not(:last-child)::before { bottom: -6px; }
+  .tree > .pr:last-child::before { bottom: auto; height: calc(4px + 0.75em); }
+  .tree > .pr.open:last-child::before { height: calc(8px + 0.75em); }
+  .tree > .pr.card-first:last-child::before { height: calc(6px + 12px + 0.75em); }
   .tree .mark { z-index: 1; }
   /* The code leads the row, set like a Markdown inline code span: monospace, bold, a subtle fill, a small
      radius and a 1px edge. It is the strongest thing on the row and a link; the title after it is quieter. */
@@ -159,11 +164,11 @@
   a.title:hover { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
   .stage { grid-column: 5; color: var(--c); font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
   /* The reason line sits on the chip line, under the word. */
-  .why { grid-column: 5; grid-row: 2; align-self: start; margin-top: 7px; text-align: right; font-size: 12px;
+  .why { grid-column: 5; grid-row: 2; align-self: start; margin-top: 4px; text-align: right; font-size: 12px;
     line-height: 1.3; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .s-merged .title, .s-qa .title, .s-released .title, .s-closed .title { color: var(--muted); }
   .s-closed .title { text-decoration: line-through; text-decoration-color: var(--faint); }
-  .blockers { grid-column: 4; grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px; margin: 5px 0 2px; padding: 0; list-style: none; }
+  .blockers { grid-column: 4; grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px; margin: 3px 0 0; padding: 0; list-style: none; }
   .blockers li { font-size: 13px; line-height: 1.3; padding: 2px 8px 2px 18px; border-radius: 4px; position: relative; }
   /* An open row with nothing in the way keeps an empty chip line of the same height: all open rows match. */
   .blockers.empty { height: calc(13px * 1.3 + 4px); }
@@ -173,15 +178,13 @@
   .blockers .amber { color: var(--amber); background: var(--amber-bg); }
   .blockers .amber::before { border: 1px solid var(--amber); border-radius: 50%; width: 5px; height: 5px; }
   /* What a PR asks of you: one word on the right of every row, in the same place, with a reason line under
-     it (storyboard-states.html, option C). Only Needs you is loud: a red bold word and a solid 2px edge on
-     the card's left side, a pseudo-element that moves no column. Running has a slowly turning ring, the one
-     thing that moves (linear, forever, still under reduced motion). Waiting, Draft and Merged are quiet. */
+     it (storyboard-states.html, option C). The word is the one signal: no edge on the card. Only Needs you
+     is loud, red and bold. Running has a slowly turning ring, the one thing that moves (linear, forever,
+     still under reduced motion). Waiting, Draft and Merged are quiet. */
   .stage.c-needs { color: var(--red); font-weight: 700; }
   .stage.c-running { color: var(--muted); font-weight: 500; }
   .stage.c-waiting, .stage.c-draft { color: var(--faint); font-weight: 500; }
   .stage.c-merged, .stage.c-closed { color: var(--faint); font-weight: 400; }
-  .pr.needs::after { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px;
-    border-radius: 1px; background: var(--red); }
   .ring {
     display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; vertical-align: -0.5px;
     border: 1.5px solid color-mix(in srgb, var(--review) 25%, transparent);

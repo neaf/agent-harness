@@ -59,7 +59,7 @@ One status word per PR, the first that applies, as decided in [`storyboard-state
 
 | Word | Look | When | Reason line |
 |---|---|---|---|
-| Needs you | red, bold, and a solid 2px edge on the card's left side; the only loud word | a review thread from anyone but the PR's author (people or bots), changes requested, a conflict, removed from the merge queue, red CI out of draft; approved (or no review required) with green checks, out of the queue and not on an open PR; a draft with green checks, nothing running and no open thread | `queue it` or `mark it ready` when no chip says why |
+| Needs you | red and bold, the only loud word; the word is the one signal, with no edge on the card | a review thread from anyone but the PR's author (people or bots), changes requested, a conflict, removed from the merge queue, red CI out of draft; approved (or no review required) with green checks, out of the queue and not on an open PR; a draft with green checks, nothing running and no open thread that is the lowest open PR of its stack (everything below it merged); any other draft reads Draft | `queue it` or `mark it ready` when no chip says why |
 | Running | muted, after a slowly turning ring, the one thing on the page that moves (linear, forever, still under reduced motion) | in the merge queue; a check still running, a review bot's included; a QA deploy only when it shows as a check | `merge queue, 2nd`, or the running check |
 | Waiting | quiet | reviewers requested and not answered; approved but on a PR below that is still open | `review by ana`, `on M1-3` |
 | Draft | quiet | any other draft, red CI included: the agent working the draft fixes it | none |

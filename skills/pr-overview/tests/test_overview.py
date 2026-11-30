@@ -186,6 +186,11 @@ class CategoryTest(unittest.TestCase):
         self.assertEqual(self.cat(pr(2, base="bil-1", decision="APPROVED"), others=[below]), ("waiting", "on M1-1"))
         self.assertEqual(self.cat(pr(1, draft=True), detail(RED)), ("draft", ""))  # red CI on a draft is not yours
         self.assertEqual(self.cat(pr(1, draft=True), detail(RUNNING)), ("draft", ""))
+        # A green draft is yours only as the lowest open PR of its stack.
+        self.assertEqual(self.cat(pr(2, base="bil-1", draft=True), others=[below]), ("draft", ""))
+        merged_below = pr(1, head="bil-1", state="MERGED")
+        self.assertEqual(self.cat(pr(2, draft=True, events=[{"kind": "base", "previous": "bil-1"}]),
+                                  others=[merged_below]), ("needs", "mark it ready"))
         self.assertEqual(self.cat(pr(1, state="MERGED")), ("merged", ""))
 
     def test_FR_PRO_13_a_qa_integration_pr_asks_only_for_a_conflict_or_red_ci(self):
@@ -202,8 +207,9 @@ class CategoryTest(unittest.TestCase):
                  .groups() for h in html]
         self.assertEqual(words, [("needs", "Needs you"), ("running", "Running"), ("waiting", "Waiting"),
                                  ("draft", "Draft"), ("merged", "Merged")])
-        self.assertIn(" needs", html[0].split(">")[0])  # only Needs you gets the edge
+        self.assertIn(" needs", html[0].split(">")[0])
         self.assertNotIn(" needs", html[1].split(">")[0])
+        self.assertNotIn(".pr.needs::after", overview.TEMPLATE.read_text())  # no card edge: the word is the signal
         self.assertIn('<span class="why">queue it</span>', html[0])
         self.assertIn('<span class="ring" aria-hidden="true"></span>', html[1])  # only Running moves
         self.assertEqual(sum('class="ring"' in h for h in html), 1)
@@ -413,14 +419,14 @@ class PageTest(unittest.TestCase):
                           pr(202, title="[BIL M2-2] Next", base="m2-1", head="m2-2", draft=True),
                           pr(203, title="[BIL M2-3] Alone", head="m2-3", draft=True)],
                          {201: detail(), 202: detail(), 203: detail()})
-        self.assertIn('<span class="counts">2 need you, 3 open, 2 merged</span>', text)  # two drafts ready
+        self.assertIn('<span class="counts">1 needs you, 3 open, 2 merged</span>', text)  # only the lone draft
         m1 = re.search(r'<section class="milestone all-merged"><header class="grid">.*?</header>.*?</section>',
                        text).group(0)
         self.assertIn("<h2>M1</h2>", m1)  # dimmed, never collapsed: its rows are there
         self.assertIn('<span class="counts">0 need you, 0 open, 2 merged</span>', m1)
         self.assertEqual(m1.count('<li class="pr'), 2)
         m2 = re.search(r'<section class="milestone"><header class="grid">.*?</header>', text).group(0)
-        self.assertIn('<span class="counts">2 need you, 3 open, 0 merged</span>', m2)
+        self.assertIn('<span class="counts">1 needs you, 3 open, 0 merged</span>', m2)
         self.assertEqual(text.count('<ul class="rows tree">'), 2)  # one per stack
         self.assertIn('<h3 class="grid"><span class="name">Not stacked</span></h3>', text)
         # The full code leads every row as a link; none without a prefix.
