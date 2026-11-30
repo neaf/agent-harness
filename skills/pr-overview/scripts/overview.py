@@ -457,6 +457,8 @@ def render_row(row, attention_view=False):
     return (
         f'<li class="pr s-{stage}{" merged" if stage in MERGED_STAGES else ""}" style="--depth:{depth}">'
         f'<span class="mark" title="{e(STAGE_LABEL[stage])}" aria-hidden="true"></span>'
+        # The code first, like a Markdown inline code span, and the strongest thing on the row; also a link.
+        + (pr_link(row, text=ref(row), cls="code") if ref(row) else '<span class="code none"></span>') +
         f'<span class="what">{pr_link(row)}{place}</span>'
         f'<span class="stage">{e(label)}{f"<small>{e(tip)}</small>" if tip else ""}</span>'
         + (f'<ul class="blockers">{blocks}</ul>' if blocks else "")

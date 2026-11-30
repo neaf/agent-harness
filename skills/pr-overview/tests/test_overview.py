@@ -332,6 +332,17 @@ class PageTest(unittest.TestCase):
                       '<span class="counts">3 open, 1 in review, 0 merged</span>', text)
         self.assertEqual(text.count('<ul class="rows tree">'), 2)  # one per stack
         self.assertIn("<h3>Not stacked</h3>", text)
+        # The full code leads every row, in the tree and in "Look at these first", as a link; none without a prefix.
+        rows = {r["number"]: r for r in overview.build(
+            [pr(201, title="[BIL M2-1] Open", head="m2-1"), pr(9, title="No prefix")], {}, {}, ({}, {}), "main")["rows"]}
+        code = '<a class="code" href="https://example.test/201" title="M2-1, #201">M2-1</a>'
+        for view in (False, True):
+            row = overview.render_row(rows[201], attention_view=view)
+            self.assertIn(code, row)
+            self.assertLess(row.index('class="code"'), row.index('class="title"'))
+            self.assertIn('<span class="code none"></span>', overview.render_row(rows[9], attention_view=view))
+        self.assertIn("font: 700 13px/1.35 ui-monospace", text)  # bold monospace, like an inline code span
+        self.assertIn(".pr.merged a.code {", text)
         tree = text.split("</section>", 1)[1]  # past "Look at these first"
         row = re.search(r'<li class="pr s-review".*?</li>', tree).group(0)
         self.assertEqual(re.findall(r'class="(mark|title|stage)"', row), ["mark", "title", "stage"])
