@@ -445,7 +445,18 @@ def pr_link(row, text=None, cls="title"):
     return f'<a class="{cls}" href="{e(row["url"])}" title="{e(ids(row))}">{e(text or row["title"])}</a>'
 
 
-def render_row(row, attention_view=False):
+def card_classes(rows, i):
+    """A run of open PRs in the tree sits on one white card ("card", with "card-first" and "card-last" at its
+    ends); merged and closed PRs stay outside, as plain dimmed lines."""
+    def is_open(j):
+        return 0 <= j < len(rows) and rows[j]["state"] == "OPEN"
+    if not is_open(i):
+        return ""
+    return " ".join(["card"] + (["card-first"] if not is_open(i - 1) else [])
+                    + (["card-last"] if not is_open(i + 1) else []))
+
+
+def render_row(row, attention_view=False, card=""):
     """One PR row: the stage shape, the title as the link, the stage word; blockers on the line below.
     No prefix, number or ticket on the row: the headings give the place, the tooltip gives the ids.
     In "Look at these first", which has no headings, a quiet place line (milestone and stack) follows.
@@ -461,7 +472,7 @@ def render_row(row, attention_view=False):
     place = f' <span class="place">{e(row["place"])}</span>' if attention_view and row.get("place") else ""
     kind = " merged" if stage in MERGED_STAGES else " open" if row["state"] == "OPEN" else ""
     return (
-        f'<li class="pr grid s-{stage}{kind}" data-depth="{depth}">'
+        f'<li class="pr grid s-{stage}{kind}{" " + card if card else ""}" data-depth="{depth}">'
         f'<span class="mark" title="{e(STAGE_LABEL[stage])}" aria-hidden="true"></span>'
         # The code first, like a Markdown inline code span, and the strongest thing on the row; also a link.
         + (pr_link(row, text=ref(row), cls="code") if ref(row) else '<span class="code none"></span>') +
@@ -581,7 +592,7 @@ def render(model, meta):
         name = milestone["name"] or "No milestone"
         groups_html = []
         for group in milestone["groups"]:
-            items = "".join(render_row(r) for r in group["rows"])
+            items = "".join(render_row(r, card=card_classes(group["rows"], i)) for i, r in enumerate(group["rows"]))
             all_merged = all(r["stage"] in MERGED_STAGES for r in group["rows"])
             groups_html.append(
                 f'<div class="group g-{group["kind"]}{" all-merged" if all_merged else ""}">'

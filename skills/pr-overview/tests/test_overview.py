@@ -199,6 +199,9 @@ class BlockerTest(unittest.TestCase):
         self.assertEqual(words, {1: "", 2: "Review", 3: "", 4: "In queue, position 2", 5: "Ready to queue"})
         self.assertIn('class="mark" title="Draft"', overview.render_row(rows[0]))  # the shape names it
         self.assertIn('class="pr grid s-draft open"', overview.render_row(rows[0]))
+        cards = [pr(1, state="MERGED"), pr(2), pr(3), pr(4, state="MERGED"), pr(5)]
+        self.assertEqual([overview.card_classes(cards, i) for i in range(5)],
+                         ["", "card card-first", "card card-last", "", "card card-first card-last"])
         self.assertIn('class="pr grid s-merged merged"', overview.render_row(rows[2]))
 
     def test_FR_PRO_06_the_authors_own_threads_are_notes_not_blockers(self):
@@ -344,7 +347,7 @@ class PageTest(unittest.TestCase):
         self.assertEqual(text.count('class="pr grid s-merged merged"'), 3)
         self.assertEqual(text.count('class="group g-stack all-merged"'), 1)  # M1; M2 still has an open PR
         self.assertEqual(text.count('class="group g-stack"'), 1)
-        self.assertIn('class="pr grid s-ci open"', text)
+        self.assertIn('class="pr grid s-ci open card card-first card-last"', text)
         self.assertIn(".pr.merged .blockers { display: none; }", text)
 
     def test_FR_PRO_07_four_levels_project_milestone_stack_pr(self):
@@ -374,12 +377,13 @@ class PageTest(unittest.TestCase):
         self.assertIn("font: 700 13px/1.35 ui-monospace", text)  # bold monospace, like an inline code span
         self.assertIn(".pr.merged a.code {", text)
         tree = text.split("</section>", 1)[1]  # past "Look at these first"
-        # An open PR in the tree is the same full row as in "Look at these first", with no box around it.
-        row = re.search(r'<li class="pr grid s-review open".*?</li>', tree).group(0)
+        # An open PR in the tree is the same full row as in "Look at these first", on a white card.
+        row = re.search(r'<li class="pr grid s-review open card card-first".*?</li>', tree).group(0)
         self.assertEqual(re.findall(r'class="(mark|code|title|stage)"', row), ["mark", "code", "title", "stage"])
         self.assertNotIn("place", row)  # the headings give the place in the tree
         self.assertIn('<h3 class="grid"><span class="name">Stack</span></h3>', text)  # no ids, no count
-        self.assertNotIn("card", text)
+        self.assertNotIn(".pr.card + .pr.card", text)  # no separator lines inside a card
+        self.assertIn(".attention .rows { background: var(--panel)", text)
         self.assertIn('<div class="trackrow grid">', text)  # the project counts share the grid too
 
     def test_FR_PRO_07_nothing_in_the_way(self):
