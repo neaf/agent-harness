@@ -34,7 +34,8 @@ How agent-harness is built: modules, data flow, interfaces. Requirement IDs refe
       | spawn   build_integration_    opencode.py ---> opencode CLI
       v         branch.py
    files in     review_threads.py
-   run state    shoot.py ---------> chrome-headless-shell (no window)
+   run state    overview.py ------> .ai-notes/<area>/prs.html
+                shoot.py ---------> chrome-headless-shell (no window)
    (.rearch/, .attack-plan/<slug>/, .ai-notes/<area>/, prototype/*-storyboard.html)
 ```
 
@@ -42,7 +43,7 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 
 ## Modules
 
-25 modules, 13 code and 12 prompt, one responsibility each.
+27 modules, 14 code and 13 prompt, one responsibility each.
 
 ### Code
 
@@ -51,16 +52,17 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 | C1 | `install.py` | Read and validate agent sources, plan writes, links and prunes, confirm, apply with backup, keep a manifest. Planning is pure and separate from the apply step. `--plugin` plans and applies only the plugin's rendered agents in `build/agents/`. |
 | C2 | `skills/harness-common/scripts/claude_code.py` | Claude Code adapter: install paths, agent rendering (quoted `description`, `tools` without any spawn tool, no `model` line). |
 | C3 | `skills/harness-common/scripts/opencode.py` | opencode adapter: install paths, agent rendering (`mode: subagent`, V2 `permissions` from `tools` with the `subagent` action denied, the `execute` sandbox line), model listing, and the per-run tier overrides (`apply-tiers`, `clear-tiers`). |
-| C4 | `skills/harness-common/scripts/github.py` | GitHub adapter over `gh`: one runner, `GhError`, one paginated GraphQL PR snapshot, one thread by id, reply to a thread, resolve a thread. |
+| C4 | `skills/harness-common/scripts/github.py` | GitHub adapter over `gh`: one runner, `GhError`, one paginated GraphQL PR snapshot, one thread by id, reply to a thread, resolve a thread; the check rules (`latest_checks`, `checks`) shared by C7 and C14; the overview reads (PR search, PRs by number, details of open PRs in chunks that halve on a gateway timeout). |
 | C5 | `skills/harness-common/scripts/git.py` | git adapter: runner, `GitError` and `Conflict`, version gate, identity check, remote branch existence by `ls-remote`, fetch with explicit refspecs, merge-tree, commit-tree, ancestor test, plain push. |
 | C6 | `skills/harness-common/scripts/markdown.py` | Pure Markdown structure: fence mask, ATX headings outside fences, section ranges by heading, SHA-256 over one or more (file, heading) pairs. |
-| C7 | `skills/feedback-watch/scripts/watch.py` | Pure PR-state and done rules plus the two poll loops (`pr`, `local`). GitHub only through C4. |
+| C7 | `skills/feedback-watch/scripts/watch.py` | Pure PR-state and done rules plus the two poll loops (`pr`, `local`). GitHub only through C4, check rules from C4. |
 | C8 | `skills/attack-plan-create/scripts/gate.py` | Gate state machine over `gates.json`: open, grilled, approve, skip, reopen, status, verify. Hashing through C6. |
 | C9 | `skills/attack-plan-create/scripts/check_draft.py` | Plan checks (`<draft folder>`, `--product`) and the task-block schema check (`--tasks`), shared with execute. Headings through C6. |
 | C10 | `skills/attack-plan-milestone-execute/scripts/build_integration_branch.py` | Merge heads into a target without a checkout, skip heads already in it, tell conflicts from failures, push a plain fast-forward on request. git through C5. |
 | C11 | `skills/attack-plan-milestone-execute/scripts/review_threads.py` | `list` the unresolved threads of a PR set with who started them (bot or human); `resolve` and `reply` only on threads a bot started. GitHub through C4. |
 | C12 | `skills/qa-session/scripts/check_page.py` | The mechanical rules of the QA page. Headings and fences through C6. |
 | C13 | `skills/storyboard/scripts/shoot.py` | Chrome headless shell adapter and screenshot CLI: find the shell (never a browser app), dump the DOM for `data-h`, shoot each theme. Pure parts (`find_chrome`, `page_url`, `shot_height`) apart from the subprocess calls. It stays in storyboard until a second skill needs a browser. |
+| C14 | `skills/pr-overview/scripts/overview.py` (+ `page.html`, the page template) | Pure parts: notes tables (through C6 headings), the grouping file, title prefixes, stage, blockers, stack links, the page. Then the run: collect through C4, render, write, add the private exclude through C5. Reads GitHub only. |
 
 ### Prompt
 
@@ -77,6 +79,7 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 | P9 | `skills/qa-session/` | QA page procedure, briefs, page template, setup checklist. |
 | P10 | `skills/rearchitect/` | Rearchitect stages, state formats, docs style. |
 | P11 | `skills/storyboard/` (SKILL.md, `references/brief.md`, `page.md`, `skeleton.html`) | Storyboard procedure: frame, one Builder spawn (`general`, `strong`), check with C13, hand over, record the decisions in the requirements doc. No resume file of its own. Commits only when the user asks. |
+| P13 | `skills/pr-overview/` | When to write the project PR report, where its structure comes from, how to read and refresh it. Runs C14; no spawns, no resume file. |
 | P12 | `skills/handoff/` | The `/handoff [notes]` entry point: a pointer to the P4 handoff steps plus the user's notes (`$ARGUMENTS`). No steps of its own. |
 
 ## Model tiers
@@ -98,6 +101,7 @@ The procedure lives only in `harness-common/references/model-tiers.md`:
 - CI and review: after a push the orchestrator arms feedback-watch (C7) with `--until bots`. C7 polls C4 snapshots and prints change lines. In the review pass, `review_threads.py list` feeds the FIX/REPLY table. A pushed FIX on a bot thread is closed with `review_threads.py resolve`; a bot thread decided REPLY gets its text posted and the thread resolved with `review_threads.py reply`. Human threads go to the user, with the fix commit or the reply text (FR-APE-15).
 - QA: execute Step 9 runs the qa-session skill in the orchestrator. qa-session spawns Builder and Verifier (`general`, `strong`), runs C12 and publishes through `publishing.md`.
 - Rearchitect: run state in `.rearch/`, one `rearch-phase` per phase, models table in `.rearch/baseline.md`. Stage 6 moves the requirements and the architecture into `docs/` and deletes `.rearch/`.
+- PR overview: C14 reads the area README tables and `prs.json`, asks C4 for the PR list (search by label or qualifiers, then numbers), then for details of the open PRs only, builds milestones, stacks, stages and blockers, and writes `.ai-notes/<area>/prs.html` from `page.html`. If git would track the file, C5 calls add `.ai-notes/` to `info/exclude`. A session, a scheduled job or the user reruns it; nothing else reads the file.
 - Storyboard: the orchestrator frames the question, runs the tier gate (or reads the table from the work's ai-notes area), spawns one background Builder with the filled brief. The Builder writes `<project>/prototype/<topic>-storyboard.html` and runs C13. The orchestrator runs C13 again, reads the page cold, hands over and stops. Decisions go into the project's requirements doc. Screenshots stay in `<tmp>/storyboard-shots/`. Nothing is committed unless the user asks.
 
 ## Process model
@@ -114,7 +118,7 @@ The procedure lives only in `harness-common/references/model-tiers.md`:
 ### Shared Python (harness-common/scripts)
 
 - `markdown`: `split(text)`, `fence_mask(lines) -> [bool]`, `headings(lines) -> [(index, level, title)]` (ATX outside fences), `section(lines, title) -> (start, end) | None` (ends at the next heading of the same or a higher level), `part(path, heading=None)`, `digest(pairs) -> str` over `[(path, heading or None)]`, `legacy_digest(path, heading=None)` for the older gate format. Raises `Missing` naming the file or section.
-- `github`: `run(args, timeout=60)`; `Gh(runner=run)` with `.graphql(query, **variables)`, `.repo() -> "OWNER/NAME"`, `.pr_snapshot(repo, number) -> {state, head, rollup, reviews: [{login, is_bot, state, commit}], threads: [{id, url, resolved, path, line, login, is_bot, body}]}` with every page read, `.thread(id)` (one thread plus `pr`), `.reply_to_thread(id, body) -> comment URL`, `.resolve_thread(id) -> bool`. Raises `GhError` with one line.
+- `github`: `run(args, timeout=60)`; `latest_checks(rollup)`, `checks(rollup) -> (pending, failing names)`; `Gh(runner=run)` with `.graphql(query, **variables)`, `.repo() -> "OWNER/NAME"`, `.pr_snapshot(repo, number) -> {state, head, rollup, reviews: [{login, is_bot, state, commit}], threads: [{id, url, resolved, path, line, login, is_bot, body}]}` with every page read, `.thread(id)` (one thread plus `pr`), `.reply_to_thread(id, body) -> comment URL`, `.resolve_thread(id) -> bool`, `.search_prs(repo, qualifiers) -> (default branch, [item])`, `.prs_by_number(repo, numbers) -> (default branch, [item], [missing])`, `.pr_details(repo, [(number, head)], chunk=6) -> {number: {merge_state, behind, rollup}}`. An item is `{number, title, url, state, draft, base, head, merged_at, review_decision, queue, requested, threads: [{resolved, is_bot}], threads_partial, events: [{kind: base|queued|unqueued, previous, reason, at}]}`. Raises `GhError` with one line.
 - `git`: `run(args, cwd=".", timeout=300)`, `cause(text)`; `Git(cwd=".", runner=run)` with `.call`, `.out`, `.version()`, `.require(major, minor)`, `.require_identity()`, `.remote_has(remote, branch) -> bool`, `.default_branch(remote)`, `.fetch(remote, *branches)`, `.rev(ref)`, `.tree_of(rev)`, `.is_ancestor(a, b)`, `.merge_tree(a, b) -> tree`, `.commit_tree(tree, parents, message) -> sha`, `.push(remote, commit, branch)` (never forced). Raises `GitError` with one line, or `Conflict(files, messages, head=None)`; a `Conflict` is not a `GitError`.
 - `claude_code`: `paths(home)`, `render_agent(meta, body, preamble) -> str`.
 - `opencode`: `paths(home)`, `permissions(tools)`, `render_agent(meta, body, preamble, model=None) -> str`, `render_general(preamble, model)`, `list_models(runner=run)`, `tier_models(text, tiers)` (reads the `Models for this run` table), `apply_tiers(...)`, `clear_tiers(...)`. Raises `Failed` with one line.
@@ -134,6 +138,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | build_integration_branch.py | `--target B --heads A,B [--from target\|<branch>] [--default B] [--message T] [--push] [--repo P] [--remote R]` | progress lines, `skipped <head>: already in <sha>`, last line `INTEGRATION_BRANCH_EVENT {json}` with `status` `pushed\|built\|unchanged\|conflict\|failed` | 0 pushed, built or unchanged; 1 conflict or failed |
 | review_threads.py | `list --pr N... [--repo OWNER/NAME]`, `resolve --thread ID...`, `reply --thread ID --body-file FILE\|-` | `list`: `#<pr> <id> bot\|human <login> <path>[:<line>] <url> \| <first line>`, then `<n> unresolved: <b> bot, <h> human`. `resolve`: `RESOLVED <id>`, `RESOLVED <id> (already)`, `REFUSED: <id> human thread (<login>), the user resolves it`, `FAIL <id>: <cause>`. `reply`: `REPLIED <id> <url>` then `RESOLVED <id>`; `REFUSED:` for a human or resolved thread; `FAIL <id>: replied, not resolved: <cause>`. All on stdout | 0, 1, 2 bad usage |
 | opencode.py | `models`, `apply-tiers --state FILE [--general TIER] [--project DIR]`, `clear-tiers [--project DIR]` | model ids one per line, or one line per file written, skipped or removed; `opencode.py: <cause>` on stderr; `reload failed: <cause>. Restart opencode, then resume` on stdout | 0, 1 |
+| overview.py | `--area DIR [--label L]... [--search Q] [--pr N]... [--repo OWNER/NAME] [--title T] [--out FILE] [-v]` | `wrote <file>: <n> PRs, <stage counts>; <k> need attention (<s> s)` with optional `; not found: ...` and `; added .ai-notes/ to .git/info/exclude`; `-v` adds `#N <prefix> <group> <stage> \| <blockers>`; `FAIL <cause>` | 0 written, 1 gh failed, 2 no area, no PR, bad `prs.json` or bad arguments |
 | shoot.py | `<page.html> [--out DIR] [--width 1440] [--height 6000] [--theme light\|dark\|both]` | one `path  WxH` line per screenshot, suffix ` (no data-h, used --height)` or ` (clipped from H)`; `FAIL <reason>` | 0, 1 |
 
 ### Prompt interfaces
@@ -196,6 +201,8 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-APE-09, -15 | P8 review pass, C11 on C4 |
 | FR-FW-01..13 | C7 on C4 |
 | FR-FW-14, -15 | P6 |
+| FR-PRO-01..09 | C14 on C4, C5, C6 |
+| FR-PRO-10 | P13 |
 | FR-QA-01..08, -10..-15 | P9 |
 | FR-QA-09 | C12 on C6 |
 | FR-RA-01..14 | P10, P3 rearch agents |
@@ -214,7 +221,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | NFR-09 | P1 single sources; every prompt module |
 | NFR-10 | P1 `subagents.md` word caps, P10 |
 | NFR-11 | C7 |
-| NFR-12 | C7 (read-only), C10 (`--push`), C11 (bot threads only) |
+| NFR-12 | C7 and C14 (read-only), C10 (`--push`), C11 (bot threads only) |
 | NFR-13 | P1 `subagents.md`, `preamble.md`; C1 rejects spawn tools; C3 denies the `subagent` action |
 | NFR-14, -15 | C13 |
 | CON-* | topic docs |
@@ -228,5 +235,6 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | `skills/attack-plan-create/tests/` | C8, C9 |
 | `skills/attack-plan-milestone-execute/tests/` | C10 on temp repositories, C11 with a fake `gh`, the skill text rules |
 | `skills/feedback-watch/tests/` | C7 with fake snapshots and commands |
+| `skills/pr-overview/tests/` | C14 with a fake `Gh` and invented PRs; the exclude rule in a temp git repository under a throwaway `HOME`; the skill text |
 | `skills/qa-session/tests/` | C12 |
 | `skills/storyboard/tests/` | C13 with a fake Chrome; the skeleton through the real shell when one is installed |

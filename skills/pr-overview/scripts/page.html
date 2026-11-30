@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}: pull requests</title>
+<script>
+  (function () {
+    var asked = new URLSearchParams(location.search).get("theme");
+    var kept = null;
+    try { kept = localStorage.getItem("pr-overview-theme"); } catch (error) {}
+    var theme = asked === "light" || asked === "dark" ? asked : kept;
+    if (theme) document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+<style>
+  :root {
+    --bg: #eef1f4; --panel: #ffffff; --ink: #18202b; --muted: #5b6775; --faint: #8a95a1;
+    --line: #d3dae1; --rail: #b3bec9; --link: #1f5fa0;
+    --draft: #8793a0; --ci: #b26b00; --review: #2563a6; --ready: #0f7b6c; --queue: #6d4fc2;
+    --merged: #2f7d32; --qa: #0e7490; --released: #1e5e20; --closed: #9aa3ad;
+    --red: #b42318; --red-bg: #fdecea; --amber: #8a5300; --amber-bg: #fbf1df;
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1318; --panel: #171c23; --ink: #e6eaef; --muted: #9aa6b2; --faint: #6f7b88;
+    --line: #29313b; --rail: #3d4855; --link: #7fb3ea;
+    --draft: #8f9aa7; --ci: #e0a03a; --review: #6aa5e8; --ready: #3cbfa8; --queue: #a690ef;
+    --merged: #6cc070; --qa: #4fc0d6; --released: #9ad99c; --closed: #66707b;
+    --red: #f2837a; --red-bg: #3a1d1b; --amber: #e7b360; --amber-bg: #33270f;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1318; --panel: #171c23; --ink: #e6eaef; --muted: #9aa6b2; --faint: #6f7b88;
+      --line: #29313b; --rail: #3d4855; --link: #7fb3ea;
+      --draft: #8f9aa7; --ci: #e0a03a; --review: #6aa5e8; --ready: #3cbfa8; --queue: #a690ef;
+      --merged: #6cc070; --qa: #4fc0d6; --released: #9ad99c; --closed: #66707b;
+      --red: #f2837a; --red-bg: #3a1d1b; --amber: #e7b360; --amber-bg: #33270f;
+      color-scheme: dark;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0; color: var(--ink); background: var(--bg);
+    font: 15px/1.45 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1120px; margin: 0 auto; padding: 40px 28px 64px; }
+  a { color: var(--link); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  a:focus-visible, button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 3px; }
+  code { font: 13px/1 ui-monospace, Menlo, monospace; }
+
+  /* Header and the stage track: the one bold element. */
+  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; }
+  h1 { margin: 0; font-size: 38px; line-height: 1.1; font-weight: 600; letter-spacing: -0.015em; }
+  .sub { margin: 8px 0 0; color: var(--muted); }
+  .theme {
+    flex: none; font: inherit; font-size: 13px; color: var(--muted); background: var(--panel);
+    border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer;
+  }
+  .track { display: flex; gap: 3px; height: 16px; margin: 28px 0 12px; }
+  .track .seg { border-radius: 3px; min-width: 6px; background: var(--c); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; padding: 0; list-style: none; color: var(--muted); }
+  .legend li { display: flex; align-items: center; gap: 7px; }
+  .legend b { color: var(--ink); font-weight: 600; }
+  .legend .zero b { color: var(--faint); font-weight: 500; }
+
+  /* Stage colour and mark shape: the shape alone tells the stage. */
+  .s-draft { --c: var(--draft); } .s-ci { --c: var(--ci); } .s-review { --c: var(--review); }
+  .s-ready { --c: var(--ready); } .s-queue { --c: var(--queue); } .s-merged { --c: var(--merged); }
+  .s-qa { --c: var(--qa); } .s-released { --c: var(--released); } .s-closed { --c: var(--closed); }
+  .mark { position: relative; flex: none; width: 11px; height: 11px; display: inline-block; }
+  .mark::before { content: ""; position: absolute; inset: 0; background: var(--panel); border: 1.5px solid var(--c); border-radius: 50%; }
+  .s-ci .mark::before { border-radius: 2px; }
+  .s-review .mark::before { background: linear-gradient(90deg, var(--c) 50%, var(--panel) 50%); }
+  .s-ready .mark::before { border-radius: 2px; background: var(--c); }
+  .s-queue .mark::before { border: 0; background: var(--c); clip-path: polygon(50% 0, 100% 100%, 0 100%); border-radius: 0; }
+  .s-merged .mark::before { background: var(--c); }
+  .s-qa .mark::before { background: var(--c); border-radius: 1px; transform: scale(0.8) rotate(45deg); }
+  .s-released .mark::before { background: var(--c); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--c); }
+  .s-closed .mark::before { border-radius: 0; border: 0; height: 1.5px; top: 5px; background: var(--c); }
+  .legend .mark::before { background-color: var(--bg); }
+  .legend .s-review .mark::before { background: linear-gradient(90deg, var(--c) 50%, var(--bg) 50%); }
+  .legend .s-merged .mark::before, .legend .s-qa .mark::before, .legend .s-released .mark::before,
+  .legend .s-ready .mark::before, .legend .s-queue .mark::before { background: var(--c); }
+  .legend .s-released .mark::before { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px var(--c); }
+
+  /* Sections */
+  section { margin-top: 44px; }
+  h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.005em; }
+  .lede { margin: 4px 0 14px; color: var(--muted); }
+  .milestone > header { display: flex; align-items: center; gap: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .mini { display: flex; gap: 2px; width: 180px; height: 6px; }
+  .mini .seg { border-radius: 2px; background: var(--c); }
+  .done { color: var(--muted); font-size: 14px; }
+  .group { margin-top: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px 8px; }
+  .group h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .group h3 .on { font-weight: 500; }
+  .g-closed, .g-integration { background: transparent; }
+  .attention .rows { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 16px; }
+  .attention.calm .lede { margin-bottom: 0; }
+
+  /* Rows */
+  .rows { position: relative; margin: 0; padding: 0; list-style: none; }
+  .g-stack .rows::before {
+    content: ""; position: absolute; left: 5px; top: 15px; bottom: 15px; width: 1px; background: var(--rail);
+  }
+  .pr {
+    position: relative; display: grid; align-items: baseline;
+    grid-template-columns: 11px 4.2em 5.4em minmax(0, 1fr) auto; column-gap: 12px;
+    padding: 7px 0; padding-left: calc(var(--depth, 0) * 22px);
+  }
+  .pr + .pr { border-top: 1px solid var(--line); }
+  .pr .mark { align-self: center; }
+  .ref { color: var(--muted); font-size: 14px; white-space: nowrap; }
+  .ref .ms { color: var(--faint); margin-right: 4px; }
+  .num { font-weight: 600; white-space: nowrap; }
+  .title { min-width: 0; }
+  .meta { color: var(--faint); font-size: 13px; margin-left: 6px; white-space: nowrap; }
+  .stage { color: var(--c); font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
+  .stage small { display: block; font-weight: 500; color: var(--faint); font-size: 12px; }
+  .s-merged .title, .s-qa .title, .s-released .title, .s-closed .title { color: var(--muted); }
+  .s-closed .title { text-decoration: line-through; text-decoration-color: var(--faint); }
+  .blockers { grid-column: 3 / -1; display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; padding: 0; list-style: none; }
+  .blockers li { font-size: 13px; line-height: 1.3; padding: 2px 8px 2px 18px; border-radius: 4px; position: relative; }
+  .blockers li::before { content: ""; position: absolute; left: 7px; top: 7px; width: 6px; height: 6px; }
+  .blockers .red { color: var(--red); background: var(--red-bg); }
+  .blockers .red::before { background: var(--red); }
+  .blockers .amber { color: var(--amber); background: var(--amber-bg); }
+  .blockers .amber::before { border: 1px solid var(--amber); border-radius: 50%; width: 5px; height: 5px; }
+
+  footer { margin-top: 56px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  footer p { margin: 4px 0; max-width: 80ch; }
+
+  @media (max-width: 720px) {
+    main { padding: 24px 16px 48px; }
+    h1 { font-size: 30px; }
+    .pr { grid-template-columns: 11px 4.2em 1fr auto; }
+    .title { grid-column: 2 / -1; grid-row: 2; }
+    .blockers { grid-column: 2 / -1; }
+    .mini { width: 100px; }
+  }
+  @media print { .theme { display: none; } .group { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div>
+      <h1>{{title}}</h1>
+      <p class="sub">{{sub}}</p>
+    </div>
+    <button class="theme" type="button" id="theme">Dark</button>
+  </div>
+  {{track}}
+  {{body}}
+  <footer>
+    <p>A report, not a live view. Regenerate it with <code>{{command}}</code> from the pr-overview skill.</p>
+    <p>Stacks come from base branches, before and after a retarget. A merged PR can lose that link; then it shows in merge order under "Not stacked". {{unknown}}</p>
+  </footer>
+</main>
+<script>
+  (function () {
+    var root = document.documentElement, button = document.getElementById("theme");
+    function current() {
+      var set = root.getAttribute("data-theme");
+      if (set) return set;
+      return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    function label() { button.textContent = current() === "dark" ? "Light" : "Dark"; }
+    button.addEventListener("click", function () {
+      var next = current() === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("pr-overview-theme", next); } catch (error) {}
+      label();
+    });
+    label();
+  })();
+</script>
+</body>
+</html>

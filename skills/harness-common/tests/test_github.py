@@ -235,5 +235,89 @@ class RunTest(unittest.TestCase):
             self.assertEqual(github.run(["api"]), "{}")
 
 
+def overview_node(number, state="OPEN", base="main", head=None, **extra):
+    node = {"number": number, "title": f"[XY M1-{number}] Change {number}", "url": f"https://example.test/{number}",
+            "state": state, "isDraft": False, "baseRefName": base, "headRefName": head or f"b{number}",
+            "mergedAt": None, "reviewDecision": None, "mergeQueueEntry": None,
+            "reviewRequests": {"nodes": []}, "reviewThreads": {"pageInfo": {"hasNextPage": False}, "nodes": []},
+            "timelineItems": {"nodes": []}}
+    node.update(extra)
+    return node
+
+
+def detail_node(contexts, merge_state="CLEAN", behind=0):
+    return {"mergeStateStatus": merge_state, "baseRef": {"compare": {"behindBy": behind}},
+            "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": contexts}}}]}}
+
+
+class OverviewTest(unittest.TestCase):
+    """FR-PRO-04: the batched overview reads."""
+
+    def test_FR_PRO_04_search_reads_every_page_and_the_default_branch(self):
+        first = {"data": {"repository": {"defaultBranchRef": {"name": "main"}},
+                          "search": {"pageInfo": {"hasNextPage": True, "endCursor": "c1"}, "nodes": [overview_node(1)]}}}
+        second = {"data": {"repository": {"defaultBranchRef": {"name": "main"}},
+                           "search": {"pageInfo": {"hasNextPage": False, "endCursor": None},
+                                      "nodes": [overview_node(2), {}]}}}
+        fake = Fake(first, second)
+        default, items = Gh(fake).search_prs("o/r", 'label:"x"')
+        self.assertEqual((default, [i["number"] for i in items]), ("main", [1, 2]))
+        self.assertEqual(fake.variables(0)["q"], ("-f", 'repo:o/r is:pr label:"x"'))
+        self.assertEqual(fake.variables(1)["after"], ("-f", "c1"))
+        self.assertNotIn("mergeStateStatus", fake.query(0))
+        self.assertNotIn("statusCheckRollup", fake.query(0))
+
+    def test_FR_PRO_04_the_item_shape(self):
+        node = overview_node(
+            3, isDraft=True, mergeQueueEntry={"state": "QUEUED", "position": 2},
+            reviewRequests={"nodes": [{"requestedReviewer": {"__typename": "User", "login": "ana"}},
+                                      {"requestedReviewer": {"__typename": "Team", "slug": "core"}}]},
+            reviewThreads={"pageInfo": {"hasNextPage": True}, "nodes": [
+                {"isResolved": False, "comments": {"nodes": [{"author": {"__typename": "Bot", "login": "rev"}}]}},
+                {"isResolved": True, "comments": {"nodes": [{"author": None}]}}]},
+            timelineItems={"nodes": [{"__typename": "BaseRefChangedEvent", "previousRefName": "b2", "createdAt": "t1"},
+                                     {"__typename": "RemovedFromMergeQueueEvent", "reason": "MANUAL", "createdAt": "t2"}]})
+        item = github.overview_item(node)
+        self.assertEqual(item["requested"], ["ana", "core"])
+        self.assertEqual(item["threads"], [{"resolved": False, "is_bot": True}, {"resolved": True, "is_bot": False}])
+        self.assertTrue(item["threads_partial"])
+        self.assertEqual([e["kind"] for e in item["events"]], ["base", "unqueued"])
+        self.assertEqual(item["events"][0]["previous"], "b2")
+        self.assertEqual(item["queue"]["position"], 2)
+
+    def test_FR_PRO_04_an_unknown_number_is_reported_and_the_rest_kept(self):
+        error = GhError("GraphQL: Could not resolve to a PullRequest with the number of 9.")
+        one = {"data": {"repository": {"defaultBranchRef": {"name": "main"}, "p1": overview_node(1)}}}
+        fake = Fake(error, one, error)
+        default, items, missing = Gh(fake).prs_by_number("o/r", [1, 9])
+        self.assertEqual(([i["number"] for i in items], missing, default), ([1], [9], "main"))
+        self.assertIn("p1: pullRequest(number: 1)", fake.query(0))
+        self.assertIn("p9: pullRequest(number: 9)", fake.query(0))
+
+    def test_FR_PRO_04_details_halve_the_chunk_on_a_gateway_timeout_and_read_further_check_pages(self):
+        failing = {"pageInfo": {"hasNextPage": False, "endCursor": None},
+                   "nodes": [check_run("lint", conclusion="FAILURE")]}
+        more = {"pageInfo": {"hasNextPage": True, "endCursor": "k1"}, "nodes": [check_run("test")]}
+        second_page = {"commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": failing}}}]}}
+        gone_base = dict(detail_node(page([]), merge_state="DIRTY"), baseRef=None)
+        fake = Fake(
+            GhError("HTTP 504"),
+            {"data": {"repository": {"p1": detail_node(more, behind=3)}}},
+            {"data": {"repository": {"p1": second_page}}},
+            {"data": {"repository": {"p2": gone_base}}},
+        )
+        out = Gh(fake).pr_details("o/r", [(1, "b1"), (2, 'b"2')], chunk=2)
+        self.assertEqual(out[1]["behind"], 3)
+        self.assertEqual(github.checks(out[1]["rollup"]), (False, ["lint"]))
+        self.assertEqual((out[2]["merge_state"], out[2]["behind"]), ("DIRTY", None))
+        self.assertIn('after: "k1"', fake.query(2))
+        self.assertIn('compare(headRef: "b\\"2")', fake.query(3))
+        self.assertEqual(len(fake.calls), 4)
+
+    def test_FR_PRO_04_a_timeout_on_one_pr_is_an_error(self):
+        with self.assertRaises(GhError):
+            Gh(Fake(GhError("HTTP 504"))).pr_details("o/r", [(1, "b1")], chunk=1)
+
+
 if __name__ == "__main__":
     unittest.main()

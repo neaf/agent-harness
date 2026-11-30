@@ -158,6 +158,21 @@ Code: `skills/feedback-watch/`, `skills/harness-common/scripts/github.py`. Tests
 - FR-FW-14: `SKILL.md` holds the advice for reading a CI failure: infrastructure failures, job logs of a running workflow, a stack behind the default branch, failures that also happen on the default branch.
 - FR-FW-15: `SKILL.md` states what the code does: every line, every stop line and exit, the fine conclusions, the first-round print, local mode running until stopped.
 
+## PR overview (PRO)
+
+Code: `skills/pr-overview/`, `skills/harness-common/scripts/github.py`, `skills/harness-common/scripts/git.py`, `skills/harness-common/scripts/markdown.py`. Tests: `skills/pr-overview/tests/`, `skills/harness-common/tests/test_github.py`.
+
+- FR-PRO-01: `overview.py --area DIR [--label L]... [--search Q] [--pr N]... [--repo OWNER/NAME] [--title T] [--out FILE] [-v]` writes one self-contained HTML report, by default `<area>/prs.html`, with no model call. The PR set is the union of the area README's table numbers, the PRs with each `--label`, the PRs matching `--search`, every `--pr` and the numbers in `prs.json`.
+- FR-PRO-02: Structure comes from what exists: the README tables in sections whose heading says "start here" (every table when none does; fenced tables skipped), one PR per row (first `#N` of the PR column, else of the first cell holding one; the first row naming a PR wins), giving prefix, tracker id, base and status; the title prefix `[<code> M<n>-<k>]`, which wins over the table; the optional `<area>/prs.json` with `milestones` (number lists per milestone) and `stages` (`on QA`, `released`), whose unknown stage keys exit 2.
+- FR-PRO-03: Layout: milestones in number order, PRs without one last. In each, stacks and the not-stacked PRs ordered by their first merge-order number, then QA integration PRs (a non-numeric order such as `M1-QA`, or "do not merge" in the title), then closed ones. A PR's parent is the live PR whose head is its base, now or before a retarget (base-change events), else the notes base; loops are refused. A stack whose bottom sits on another milestone's PR names it.
+- FR-PRO-04: gh reads: one search call per 50 PRs and one aliased call per 25 numbered PRs, without checks or merge state; then for open PRs only, aliased calls of 6 for merge state, `behindBy` from `Ref.compare` and the check rollup, plus one per further page of 100 checks. A 502 or 504 halves the chunk down to one PR. An unknown number is retried alone and reported, the rest kept.
+- FR-PRO-05: One stage per PR: queue (in the merge queue), draft, CI (a check running or failing, feedback-watch's rules), review, ready to queue (green and approved, or no review required and none pending), merged, on QA and released (merged and marked in the notes status or `prs.json`), closed (closed, or merged into a branch other than the default, with the reason).
+- FR-PRO-06: Blockers of an open PR, red first: failing checks by name (numbered shards folded, at most four names then `and N more`), conflicts with the base, changes requested, removed from the merge queue with its reason (not when merged or back in the queue); amber: behind the base by N commits, open review threads with who started them, pending reviewers and teams, no checks yet.
+- FR-PRO-07: The page: one file, inline CSS and JS, no network request; follows the system theme, has one toggle, `?theme=light|dark` wins; a stage track with a mark shape per stage; "Look at these first" lists the open PRs with blockers (QA integration PRs left out); PR numbers link to GitHub; on QA and released say "not known" when nothing marks them; the footer holds the command that regenerates it.
+- FR-PRO-08: stdout is one line, `wrote <file>: <n> PRs, <stage counts>; <k> need attention (<s> s)`, with `; not found: #N...` and `; added .ai-notes/ to .git/info/exclude` when they apply; `-v` adds `#N <prefix> <group> <stage> | <blockers>` per PR. A gh failure prints `FAIL <cause>` and exits 1, with no file written; no area, no PR or a bad `prs.json` print `FAIL <cause>` and exit 2.
+- FR-PRO-09: When git would track the report, `.ai-notes/` is added once to the repository's `info/exclude`; a repository that ignores it already is left alone. The script only reads GitHub.
+- FR-PRO-10: `SKILL.md` says when to use the skill, how to regenerate the report, that a session, a scheduled job or the user may refresh it, and every stage, blocker, line and exit. It names no recipe for parallel checkouts.
+
 ## QA session (QA)
 
 Code: `skills/qa-session/`, `skills/harness-common/references/publishing.md`. Tests: `skills/qa-session/tests/`.
@@ -241,7 +256,7 @@ Code: `skills/storyboard/`. Tests: `skills/storyboard/tests/`.
 - NFR-09: One fact in one place across SKILL.md files, references, briefs and agent bodies: prompt size is a cost per session and per subagent.
 - NFR-10: Long skills stop near 70% context with a resume prompt; subagent reports are word-capped; orchestrators read summaries, not full reports.
 - NFR-11: Watcher load: pr mode every 120 s by default, one GraphQL call per PR per round plus one per further page; local mode a 2 s poll and a 1 s debounce.
-- NFR-12: Scripts write to a remote only where a skill rule allows it: `build_integration_branch.py` pushes only with `--push`, a plain push, never forced; `review_threads.py resolve` and `reply` write only to threads a bot started. `watch.py` and every other script only read.
+- NFR-12: Scripts write to a remote only where a skill rule allows it: `build_integration_branch.py` pushes only with `--push`, a plain push, never forced; `review_threads.py resolve` and `reply` write only to threads a bot started. `watch.py`, `overview.py` and every other script only read.
 - NFR-13: Two layers at most: the orchestrator session spawns subagents, and subagents never spawn. Installed agents get no spawn tool on either host, and every skill that delegates says so.
 - NFR-14: Storyboard checks never open a window or take the author's focus: headless shell only, a temporary profile per run, screenshots in the temp folder.
 - NFR-15: One `shoot.py` run is bounded: two Chrome runs per theme, each under a 120 s timeout and a 3000 ms virtual-time budget.
@@ -263,6 +278,7 @@ Each constraint is a fact in a topic doc under `skills/harness-common/topics/`, 
 - CON-GH-04: Bot logins differ between REST (`<name>[bot]`) and GraphQL (`<name>`).
 - CON-GH-05: GitHub lists PRs newest first; a milestone's PRs are opened in number order.
 - CON-GH-06: A stack behind the default branch goes red together in unrelated jobs; the exact mechanism is `unverified`.
+- CON-GH-07: On a large repository `mergeStateStatus` and the check rollup make a search page of 20 PRs time out (HTTP 504), and GitHub's `statusCheckRollup.state` counts superseded runs. "Project overview".
 - CON-GIT-01: `git merge-tree --write-tree` needs git 2.38 or later. [git](../skills/harness-common/topics/git.md).
 - CON-GIT-02: `commit-tree` needs a configured identity.
 - CON-GIT-03: With `tag.gpgSign=true`, `git tag <name>` fails without a message; `git tag -a <name> -m <message>` works.
