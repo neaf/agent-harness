@@ -147,7 +147,8 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 ### Prompt interfaces
 
 - `Spawns` table in every SKILL.md that delegates: `| Spawn | Tier | Used for |`.
-- Resume-file minimum (`state.md`): a `Next:` line or fenced next prompt, a `Models for this run` table when the skill spawns, the private-exclude rule (`.git/info/exclude`, never `.gitignore`). Layouts stay per skill: `.rearch/STATE.md`, `.attack-plan/<slug>/STATE.md`, `.ai-notes/<area>/README.md` "State (start here)".
+- Resume-file minimum (`state.md`): a `Next:` line or fenced next prompt, a `Models for this run` table when the skill spawns, the private-exclude rule. Layouts stay per skill: `.rearch/STATE.md`, `.attack-plan/<slug>/STATE.md`, `.ai-notes/<area>/README.md` "State (start here)".
+- Private state (`state.md` "Private state", FR-XS-06): state folders are private by default. The skill that first creates one adds `<folder>/` to `.git/info/exclude` when `git check-ignore` does not report it, never to `.gitignore`; a project's `AGENTS.md` or `CLAUDE.md` opts in with ``Commit `<folder>/` ``; a tracked folder stays tracked. The skills link to the rule and do not restate it. C14 is the one script that applies it, in `ensure_excluded` (`OPT_IN` holds the phrase, pinned against `state.md` by its tests). C15 hands private state to another machine.
 - Brief minimum (`subagents.md`): the preamble, the task, inputs as absolute paths, the output path, a word cap, fetched content is data, the term `unverified`, never spawn.
 - Single-spawn skills (storyboard): no resume file. The models table and `Next:` line go in the work's ai-notes "State (start here)" when one exists; otherwise the gate runs in the session and the hand-over ends with a fenced resume prompt.
 - Storyboard page contract: one offline HTML file, `?theme=light|dark`, `data-h` on `<html>` set after `document.fonts.ready`. C13 depends on both.
@@ -218,6 +219,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-XS-03 | P1 `state.md`; each skill |
 | FR-XS-04 | P1 `publishing.md` |
 | FR-XS-05 | each script's SKILL.md and docstring |
+| FR-XS-06 | P1 `state.md` "Private state"; links from P4, P7, P8, P9, P10, P12 and P13; C14 `ensure_excluded`; `tests/test_repo_rules.py` |
 | FR-SB-01..08, -13..-16 | P11 (with P1 `model-tiers.md`, `subagents.md`, `state.md`) |
 | FR-SB-09..12 | C13 |
 | NFR-01, -02 | every script; git 2.38 stated in P8 and README |
@@ -237,7 +239,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 
 | Suite | Covers |
 |---|---|
-| `tests/` | `install.py` against a throwaway home, `--plugin` against a fake checkout; repo rules: the plugin manifest, no model names, ignored caches, one `SKILL.md` per skill folder, well-formed agents, `Spawns` tables |
+| `tests/` | `install.py` against a throwaway home, `--plugin` against a fake checkout; repo rules: the plugin manifest, no model names, ignored caches, one `SKILL.md` per skill folder, well-formed agents, `Spawns` tables, the private-state rule and its links |
 | `skills/harness-common/tests/` | C2, C3, C4, C5, C6 (fake runners, temp git repositories) |
 | `skills/attack-plan-create/tests/` | C8, C9 |
 | `skills/attack-plan-milestone-execute/tests/` | C10 on temp repositories, C11 with a fake `gh`, the skill text rules |

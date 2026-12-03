@@ -128,6 +128,43 @@ class ModelNameTest(unittest.TestCase):
             self.assertNotRegex(text, MODEL_NAME)
 
 
+STATE_MD = REPO / "skills" / "harness-common" / "references" / "state.md"
+# The skills that write a state folder of RUN_STATE (FR-XS-06).
+STATE_WRITERS = ("ai-notes", "attack-plan-create", "attack-plan-milestone-execute", "handoff", "pr-overview",
+                 "qa-session", "rearchitect")
+
+
+def section(text, heading):
+    """The body of the `## <heading>` section."""
+    return text.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
+
+
+class PrivateStateTest(unittest.TestCase):
+    """FR-XS-06: state.md "Private state" owns the rule, and each skill that writes state links to it."""
+
+    def test_FR_XS_06_state_md_names_the_first_write_the_opt_in_and_the_tracked_case(self):
+        rule = section(STATE_MD.read_text(), "Private state")
+        for needed in ("private by default", "git check-ignore -q", "git rev-parse --git-path info/exclude",
+                       "Never edit `.gitignore` or the global gitignore", "``Commit `<folder>/` ``",
+                       "``Commit `.ai-notes/` ``", "`AGENTS.md` or `CLAUDE.md`", "git ls-files",
+                       "untrack nothing", "Say so once in the reply", "/handoff --share"):
+            self.assertIn(needed, rule)
+        for folder in RUN_STATE:
+            self.assertIn(f"`{folder}`", rule)
+
+    def test_FR_XS_06_each_state_writer_links_to_the_rule(self):
+        for name in STATE_WRITERS:
+            with self.subTest(skill=name):
+                text = (REPO / "skills" / name / "SKILL.md").read_text()
+                self.assertIn("harness-common/references/state.md) \"Private state\"", text)
+
+    def test_FR_XS_06_no_text_says_state_is_committed_by_default(self):
+        for name in tracked_files():
+            if name.endswith(".md") and not name.startswith(RUN_STATE):
+                with self.subTest(file=name):
+                    self.assertNotIn("committed by default", (REPO / name).read_text().lower())
+
+
 class RepoRulesTest(unittest.TestCase):
     def test_bytecode_caches_are_ignored(self):
         for path in ("skills/feedback-watch/scripts/__pycache__/watch.cpython-39.pyc", "tests/stray.pyc"):
