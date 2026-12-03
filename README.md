@@ -8,7 +8,7 @@ One source for the skills, subagents and global instructions used by Claude Code
 | `agents/` | Neutral subagent files (format below), rendered for each tool |
 | `instructions/global.md` | Copied to `~/.claude/CLAUDE.md` and `~/.config/opencode/AGENTS.md` |
 | `install.py` | Writes the global config of each tool found. `--check` lists drift and exits 1 |
-| `.claude-plugin/plugin.json` | Makes the checkout one Claude Code plugin, `harness` (below) |
+| `.claude-plugin/plugin.json` | Makes the checkout one Claude Code plugin, `harness`, for apps that load it (last section) |
 
 | Skill | What it does |
 |---|---|
@@ -46,8 +46,10 @@ Facts about the external systems, each with its source or marked `unverified`. T
 
 ```sh
 git clone https://github.com/neaf/agent-harness ~/dev/agent-harness
-~/dev/agent-harness/install.py
+/usr/bin/python3 ~/dev/agent-harness/install.py
 ```
+
+The second line puts the skills, subagents and global rules into Claude Code and opencode, whichever you have. Run it again after every `git pull`; when nothing changed it prints `0 change(s) applied`.
 
 Needs only `git` and `/usr/bin/python3` (Python 3.9+, standard library only). On a new Mac both come with the Command Line Tools (`xcode-select --install`, or the prompt shown by the first `git` call). The milestone-execute integration script needs git 2.38 or later (`git --version`); it names the version it found when it is older. The script uses `/usr/bin/python3` directly, so asdf, pyenv or Homebrew Python don't change anything. Install Claude Code or opencode first: tools with no config folder and no binary on the `PATH` are skipped.
 
@@ -65,16 +67,7 @@ The script lists every item it will `create`, `replace`, `backup` or `remove`, o
 | 3 | You declined at the prompt |
 | 4 | Invalid source: a missing folder or file, or a bad agent file (the file and the key are named) |
 
-Skills are symlinks, so `git pull` updates them. Rerun `install.py` after a pull that changes `agents/`, `instructions/` or `skills/harness-common/references/preamble.md`, or adds, renames or removes a skill folder. Force or skip a tool with `--claude 0|1` and `--opencode 0|1`.
-
-## As a Claude Code plugin
-
-The checkout root is also a plugin named `harness`. Its skills come from `skills/`; its agents from `build/agents/`, which `install.py --plugin` renders from `agents/` (the same text as the installed agents). Run it once after a clone and after each agent change; `--plugin --check` lists drift. Then load the plugin, for example `claude --plugin-dir ~/dev/agent-harness`, or an Agent SDK host's `plugins: [{type: 'local', path}]`.
-
-- Everything is namespaced: `/harness:handoff`, agent `harness:rearch-auditor`. A personal skill of the same name still answers to the bare `/handoff`.
-- `harness-common` is hidden from the `/` menu.
-- `instructions/global.md` is not part of the plugin.
-- Skills name agents by their bare names. With the plugin alone, the session lists `harness:rearch-auditor`, and the skill spawns that name.
+Force or skip a tool with `--claude 0|1` and `--opencode 0|1`.
 
 ## Agent format
 
@@ -98,3 +91,13 @@ for s in tests skills/*/tests; do printf '%s: ' "$s"; PYTHONDONTWRITEBYTECODE=1 
 ```
 
 A test whose name carries a requirement ID (`test_FR_APE_08_...`) checks that requirement in [docs/requirements.md](docs/requirements.md).
+
+## For app developers loading the plugin
+
+You need this only if you build an app that loads the harness as a Claude Code plugin, as Synopia does. Installing the harness for yourself needs nothing from this section.
+
+The checkout root is a plugin named `harness`, and `install.py` keeps its agents up to date in `build/agents/`. An Agent SDK app loads it with `plugins: [{type: 'local', path: '<checkout>'}]`. To prepare a copy you bundle without touching your own config, run `install.py --claude 0 --opencode 0` in that copy.
+
+- Names carry the plugin name: `/harness:handoff`, agent `harness:rearch-auditor`. A personal skill named `handoff` still answers to `/handoff`.
+- `harness-common` is not in the `/` menu.
+- `instructions/global.md` is not in the plugin; the app passes the global rules itself.
