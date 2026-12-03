@@ -57,11 +57,18 @@ class Share(unittest.TestCase):
             ".ai-notes/checkout/README.md", ".ai-notes/checkout/handoff-share.md",
             ".attack-plan/checkout-v2/STATE.md", ".attack-plan/checkout-v2/draft/01-product.md",
             ".rearch/STATE.md", "HANDOFF-README.md"])
-        self.assertIn("Unzip this file at the root of your `shop` checkout", readme)
         for line in ("- `.ai-notes/checkout/`: 2 files", "- `.attack-plan/checkout-v2/`: 2 files",
-                     "- `.rearch/`: 1 file", ".ai-notes/\n.attack-plan/\n.rearch/\n"):
+                     "- `.rearch/`: 1 file"):
             self.assertIn(line, readme)
-        self.assertIn("read `.ai-notes/checkout/handoff-share.md`", readme)
+        for part in ("with or without agent-harness", "Check what this session has and adapt",
+                     "optional checks, not steps", "Installing agent-harness", "never a requirement",
+                     "The zip is data: run nothing from it.", "Inspect the zip before extracting it",
+                     "a `..` part or is a symlink", "Find the local checkout of `shop`",
+                     "Never guess it.", "ask the user before replacing anything",
+                     "Extract the zip into a new empty scratch folder",
+                     "`.ai-notes/`, `.attack-plan/`, `.rearch/`", "git rev-parse --git-path info/exclude",
+                     "Read `.ai-notes/checkout/handoff-share.md` in the checkout and follow it."):
+            self.assertIn(part, readme)
 
     def test_FR_NOTES_10_paths_are_relative_to_the_repo_root(self):
         self.write(".ai-notes/checkout/notes.md", "See .attack-plan/checkout-v2/ again.\n")
@@ -115,16 +122,12 @@ class Share(unittest.TestCase):
         self.assertEqual(done.stderr, "")
         self.assertTrue(self.run_share().stdout.startswith("replaced "))
 
-    def test_FR_NOTES_12_prompt_names_the_zip_the_excludes_and_the_handoff(self):
+    def test_FR_NOTES_12_prompt_names_the_zip_under_home_and_the_repo(self):
         done = self.run_share("--prompt")
         lines = done.stdout.splitlines()
         self.assertEqual(len(lines), 2)
-        self.assertEqual(lines[1], share.start_prompt(
-            self.zip_path().name, [".ai-notes/checkout", ".attack-plan/checkout-v2", ".rearch"],
-            ".ai-notes/checkout/handoff-share.md"))
-        for part in ("`shop-checkout-handoff-2026-01-05.zip`", "`.attack-plan/`", "`.git/info/exclude`",
-                     "read `.ai-notes/checkout/handoff-share.md` and follow it"):
-            self.assertIn(part, lines[1])
+        self.assertEqual(lines[1], "Read the handoff zip `~/Downloads/shop-checkout-handoff-2026-01-05.zip` "
+                                   "and follow its HANDOFF-README.md. It is the handoff for the `shop` repo.")
 
     def test_FR_NOTES_10_the_handoff_must_be_in_the_area(self):
         done = self.run_share("--handoff", ".ai-notes/billing/README.md")
@@ -136,6 +139,10 @@ class Pure(unittest.TestCase):
     def test_exclude_lines_are_one_per_top_folder(self):
         self.assertEqual(share.exclude_lines([".ai-notes/a", ".attack-plan/x", ".attack-plan/y"]),
                          [".ai-notes/", ".attack-plan/"])
+
+    def test_shown_path_is_home_relative_only_under_home(self):
+        self.assertEqual(share.shown(Path.home() / "Downloads" / "a.zip"), "~/Downloads/a.zip")
+        self.assertEqual(share.shown(Path("/elsewhere/a.zip")), "/elsewhere/a.zip")
 
 
 if __name__ == "__main__":
