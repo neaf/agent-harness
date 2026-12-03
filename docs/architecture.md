@@ -193,7 +193,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-AGT-06 | P1 `preamble.md`, C3 sandbox line |
 | FR-AGT-07 | P1 `model-tiers.md`, C3; `Spawns` tables in P7, P8, P9, P10, P11 |
 | FR-AGT-08 | `tests/test_repo_rules.py` over every tracked or untracked, non-ignored file |
-| FR-GLB-01..12, -14 | P2 (installed by C1) |
+| FR-GLB-01..12, -14..19 | P2 (installed by C1) |
 | FR-NOTES-01..08 | P4 |
 | FR-NOTES-09 | P12 (steps in P4) |
 | FR-NOTES-10..12 | P12, C15 on C5 |
