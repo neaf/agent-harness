@@ -255,11 +255,7 @@ def main(argv=None, home=None):
     ap.add_argument("--claude", type=int, choices=(0, 1))
     ap.add_argument("--opencode", type=int, choices=(0, 1))
     ap.add_argument("--yes", action="store_true", help="replace, move aside or remove existing items without asking")
-    # Undocumented: the same as --claude 0 --opencode 0, kept for hosts that bundle the plugin.
-    ap.add_argument("--plugin", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
-    if a.plugin:
-        a.claude = a.opencode = 0
     try:
         agents, instructions, preamble, skills = sources()
         plugin_plan = plan_plugin(agents, preamble)

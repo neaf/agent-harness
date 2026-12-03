@@ -211,8 +211,7 @@ class InstallTest(unittest.TestCase):
             code = install.main(["--claude", "0", "--opencode", "0"], home=self.home)
             self.assertEqual(code, 0)
             self.assertTrue((root / "build" / "agents" / "rearch-auditor.md").is_file())
-            # The undocumented --plugin flag, kept for hosts that bundle the plugin, is the same run.
-            self.assertEqual(install.main(["--plugin", "--check"], home=self.home), 0)
+            self.assertEqual(install.main(["--claude", "0", "--opencode", "0", "--check"], home=self.home), 0)
         self.assertEqual(sorted(p.name for p in self.home.iterdir()), ["checkout"])
 
     def test_FR_PLG_03_manifest_that_lists_other_agents_exits_4(self):
