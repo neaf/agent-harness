@@ -28,6 +28,12 @@ class InstallTest(unittest.TestCase):
         self.home = Path(tempfile.mkdtemp())
         self.claude = self.home / ".claude"
         self.opencode = self.home / ".config" / "opencode"
+        # Never write into this checkout's build/: with ROOT on the repo, render into the throwaway home.
+        self.build = self.home / "repo-build-agents"
+        out = mock.patch.object(install, "plugin_out", side_effect=lambda: (
+            self.build if install.ROOT == REPO else install.ROOT / install.PLUGIN_AGENTS))
+        out.start()
+        self.addCleanup(out.stop)
 
     def tearDown(self):
         shutil.rmtree(self.home)
@@ -41,10 +47,16 @@ class InstallTest(unittest.TestCase):
         return code, out.getvalue().splitlines(), err.getvalue()
 
     def planned_count(self, root=REPO):
-        """Agents, the instructions file, skill links and the manifest, on both hosts."""
+        """The plugin's agents, then agents, the instructions file, skill links and the manifest, on both hosts."""
         agents = len(list((root / "agents").glob("*.md")))
         skills = len([d for d in (root / "skills").iterdir() if d.is_dir()])
-        return 2 * (agents + 1 + skills + 1)
+        return agents + 2 * (agents + 1 + skills + 1)
+
+    def list_agents(self, root):
+        """Write the checkout's plugin.json with one `agents` entry per agent file, as the repo keeps it."""
+        (root / ".claude-plugin").mkdir(exist_ok=True)
+        listed = [f"./build/agents/{p.name}" for p in sorted((root / "agents").glob("*.md"))]
+        (root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "x", "agents": listed}))
 
     def fake_root(self, agents=()):
         """A minimal harness checkout: the given agent files, global.md, the preamble, one skill."""
@@ -58,6 +70,7 @@ class InstallTest(unittest.TestCase):
         shutil.copy(PREAMBLE, root / "skills" / "harness-common" / "references" / "preamble.md")
         (root / "skills" / "one").mkdir(parents=True)
         (root / "skills" / "one" / "SKILL.md").write_text("---\nname: one\ndescription: A skill.\n---\n")
+        self.list_agents(root)
         return root
 
     def test_empty_home_plans_every_item_and_writes_nothing(self):
@@ -143,6 +156,7 @@ class InstallTest(unittest.TestCase):
         with mock.patch.object(install, "ROOT", root):
             self.install()
             (root / "agents" / "rearch-auditor.md").unlink()
+            self.list_agents(root)
             code, lines, _ = self.install("--check")
         self.assertEqual(code, 1)
         self.assertTrue(any(str(self.claude / "agents" / "rearch-auditor.md") in line for line in lines), lines)
@@ -173,38 +187,43 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(drift, 1)
         self.assertNotEqual(declined, drift)
 
-    def plugin_root(self, agents):
-        """A fake checkout with a plugin.json whose `agents` list matches the given agent files."""
-        root = self.fake_root(agents)
-        (root / ".claude-plugin").mkdir()
-        listed = [f"./build/agents/{Path(a).name}" for a in sorted(agents, key=lambda a: Path(a).name)]
-        (root / ".claude-plugin" / "plugin.json").write_text(json.dumps({"name": "x", "agents": listed}))
-        return root
-
-    def test_FR_PLG_03_plugin_renders_claude_agents_into_build_and_nothing_else(self):
-        root = self.plugin_root([REPO / "agents" / "rearch-auditor.md", REPO / "agents" / "rearch-phase.md"])
+    def test_FR_PLG_03_install_renders_claude_agents_into_build(self):
+        root = self.fake_root([REPO / "agents" / "rearch-auditor.md", REPO / "agents" / "rearch-phase.md"])
         with mock.patch.object(install, "ROOT", root):
-            self.assertEqual(self.install("--plugin", "--check")[0], 1)
+            self.assertEqual(self.install("--check")[0], 1)
             self.assertFalse((root / "build").exists())
-            code, lines, _ = self.install("--plugin")
-            self.assertEqual((code, lines[-1]), (0, "2 change(s) applied"))
+            self.assertEqual(self.install()[0], 0)
             rendered = (root / "build" / "agents" / "rearch-auditor.md").read_text()
             meta, body = install.parse_agent(root / "agents" / "rearch-auditor.md")
             self.assertEqual(rendered, claude_code.render_agent(meta, body, PREAMBLE.read_text()))
-            self.assertEqual(self.install("--plugin", "--check")[:2], (0, ["0 change(s) needed"]))
+            self.assertEqual(rendered, (self.claude / "agents" / "rearch-auditor.md").read_text())
+            self.assertEqual(self.install("--check")[:2], (0, ["0 change(s) needed"]))
+            # A stale generated file goes without a prompt, even with no terminal and no --yes.
             (root / "build" / "agents" / "gone.md").write_text("old\n")
-            self.assertEqual(self.install("--plugin")[1][0].split()[0], "remove")
+            code, lines, _ = self.install()
+            self.assertEqual((code, lines[0].split()[0]), (0, "remove"))
             self.assertFalse((root / "build" / "agents" / "gone.md").exists())
+
+    def test_FR_PLG_03_no_host_renders_only_build(self):
+        root = self.fake_root([REPO / "agents" / "rearch-auditor.md"])
+        out = io.StringIO()
+        with mock.patch.object(install, "ROOT", root), redirect_stdout(out):
+            code = install.main(["--claude", "0", "--opencode", "0"], home=self.home)
+            self.assertEqual(code, 0)
+            self.assertTrue((root / "build" / "agents" / "rearch-auditor.md").is_file())
+            # The undocumented --plugin flag, kept for hosts that bundle the plugin, is the same run.
+            self.assertEqual(install.main(["--plugin", "--check"], home=self.home), 0)
         self.assertEqual(sorted(p.name for p in self.home.iterdir()), ["checkout"])
 
     def test_FR_PLG_03_manifest_that_lists_other_agents_exits_4(self):
-        root = self.plugin_root([REPO / "agents" / "rearch-auditor.md"])
+        root = self.fake_root([REPO / "agents" / "rearch-auditor.md"])
         shutil.copy(REPO / "agents" / "rearch-phase.md", root / "agents" / "rearch-phase.md")
         with mock.patch.object(install, "ROOT", root):
-            code, _, err = self.install("--plugin")
+            code, _, err = self.install()
         self.assertEqual(code, 4)
         self.assertIn("plugin.json: agents", err)
         self.assertFalse((root / "build").exists())
+        self.assertFalse(self.claude.exists())
 
     def test_FR_AGT_02_no_model_line_on_either_host(self):
         self.install()

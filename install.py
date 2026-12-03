@@ -4,9 +4,9 @@
 Skills are symlinked. Agents are rendered from agents/*.md with the shared preamble
 (skills/harness-common/references/preamble.md). Instructions are copied. A manifest per host
 lists what this script owns, so a later run removes what is no longer planned.
---plugin renders the Claude Code agents into build/agents/ of this checkout instead, the files
+Every run also renders the Claude Code agents into build/agents/ of this checkout, the files
 .claude-plugin/plugin.json names, so the checkout loads as one plugin (FR-PLG-03).
-Usage: install.py [--check] [--claude 0|1] [--opencode 0|1] [--yes] | install.py --plugin [--check]
+Usage: install.py [--check] [--claude 0|1] [--opencode 0|1] [--yes]
 Exit: 0 done or clean, 1 drift (--check), 2 needs --yes without a terminal, 3 declined, 4 invalid source.
 """
 import argparse, json, os, shutil, sys, time
@@ -115,10 +115,16 @@ def plugin_agent_paths(agents):
     return [f"./{(PLUGIN_AGENTS / filename).as_posix()}" for filename, _, _ in agents]
 
 
+def plugin_out():
+    """build/agents/ of this checkout, where the plugin's agents are rendered."""
+    return ROOT / PLUGIN_AGENTS
+
+
 def plan_plugin(agents, preamble):
     """Plan entries that bring build/agents/ to one rendered Claude Code agent per source.
 
     The folder is generated and owned by this script, so stale files are removed and nothing asks.
+    Every run plans it, whichever hosts it installs (FR-PLG-03).
     Raises InvalidSource when plugin.json is missing or its `agents` list differs from the sources.
     """
     manifest = ROOT / PLUGIN_MANIFEST
@@ -129,7 +135,7 @@ def plan_plugin(agents, preamble):
         raise InvalidSource(f"{PLUGIN_MANIFEST}: {e}") from None
     if listed != want:
         raise InvalidSource(f"{PLUGIN_MANIFEST}: agents: {listed!r}, want {want!r}")
-    out = ROOT / PLUGIN_AGENTS
+    out = plugin_out()
     items = {out / filename: claude_code.render_agent(meta, body, preamble) for filename, meta, body in agents}
     plan = []
     for dest, content in items.items():
@@ -249,39 +255,33 @@ def main(argv=None, home=None):
     ap.add_argument("--claude", type=int, choices=(0, 1))
     ap.add_argument("--opencode", type=int, choices=(0, 1))
     ap.add_argument("--yes", action="store_true", help="replace, move aside or remove existing items without asking")
-    ap.add_argument("--plugin", action="store_true", help="render the plugin's agents into build/agents/ only")
+    # Undocumented: the same as --claude 0 --opencode 0, kept for hosts that bundle the plugin.
+    ap.add_argument("--plugin", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
+    if a.plugin:
+        a.claude = a.opencode = 0
     try:
         agents, instructions, preamble, skills = sources()
-        if a.plugin:
-            plan = plan_plugin(agents, preamble)
+        plugin_plan = plan_plugin(agents, preamble)
     except InvalidSource as e:
         for line in str(e).splitlines():
             print(f"install.py: {line}", file=sys.stderr)
         return 4
-    if a.plugin:
-        for entry in plan:
-            print(describe(entry))
-        if a.check:
-            print(f"{len(plan)} change(s) needed")
-            return 1 if plan else 0
-        for entry in plan:
-            apply(entry)
-        print(f"{len(plan)} change(s) applied")
-        return 0
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    plan = []
+    host_plan = []
     for adapter, flag in ((claude_code, a.claude), (opencode, a.opencode)):
         p = adapter.paths(home)
         use = flag if flag is not None else int(p["base"].exists() or bool(shutil.which(adapter.BINARY)))
         if use:
-            plan += plan_host(p, desired(p, adapter, agents, instructions, preamble, skills), stamp)
+            host_plan += plan_host(p, desired(p, adapter, agents, instructions, preamble, skills), stamp)
+    plan = plugin_plan + host_plan
     for entry in plan:
         print(describe(entry))
     if a.check:
         print(f"{len(plan)} change(s) needed")
         return 1 if plan else 0
-    existing = [e for e in plan if e[0] != "create"]
+    # build/agents/ is generated, so only changes in the hosts' config folders ask (FR-PLG-03).
+    existing = [e for e in host_plan if e[0] != "create"]
     if existing and not a.yes:
         if not sys.stdin.isatty():
             print(f"{len(existing)} existing item(s) would be replaced, moved aside or removed. "
