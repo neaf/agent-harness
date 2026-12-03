@@ -32,7 +32,7 @@ When the notes start with `--share`, the next session belongs to another person 
 
    It writes `~/Downloads/<repo>-<area>-handoff-<date>.zip`: the files under their repo-relative paths, plus `HANDOFF-README.md` at the zip's root (unzip at the repo root, what each folder holds, the `.git/info/exclude` lines, the start prompt). It prints one summary line, then the start prompt.
 5. When it prints `STOPPED`, it found things that look like secrets and wrote nothing. Show the user the list (file, line, kind; the script never prints the value) and ask whether to edit them out or share as they are. Never edit or strip anything without their answer. Edit what they name, or rerun with `--accept-findings` once they confirm the list.
-6. End the reply with the zip's path, one line on what it holds, and "Send the zip, then the colleague starts with:" and the start prompt in a code block, word for word. It tells the next session to unzip at the repo root, to add the folders to `.git/info/exclude` (that file is never shared) and to read the handoff file.
+6. End the reply with the zip's path, one line on what it holds, and "Send the zip, then the colleague starts with:" and the start prompt in a code block, word for word. It tells the next session to unzip at the repo root, to add the folders to `.git/info/exclude` (that file is never shared) and to read the handoff file. That is the first write of [state.md](../harness-common/references/state.md) "Private state" on the colleague's machine: state the project commits travels through git, not the zip.
 
 | Exit | Line |
 |---|---|

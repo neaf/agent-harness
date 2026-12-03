@@ -565,6 +565,26 @@ class RunTest(unittest.TestCase):
         self.assertNotIn("exclude", lines[0])
         self.assertNotIn(".ai-notes", (self.repo / ".git" / "info" / "exclude").read_text())
 
+    def test_FR_PRO_09_a_project_that_commits_its_notes_excludes_the_report_alone(self):
+        (self.repo / "AGENTS.md").write_text("# Rules\n\n- Commit `.ai-notes/` with the work.\n")
+        _, lines = self.run_main("--label", "billing")
+        self.assertTrue(lines[0].endswith("; added /.ai-notes/billing-m1/prs.html to .git/info/exclude"), lines[0])
+        exclude = (self.repo / ".git" / "info" / "exclude").read_text()
+        self.assertIn("/.ai-notes/billing-m1/prs.html\n", exclude)
+        self.assertNotIn("\n.ai-notes/\n", "\n" + exclude)
+
+    def test_FR_PRO_09_tracked_notes_are_left_tracked_and_the_report_is_excluded(self):
+        subprocess.run(["git", "-C", str(self.repo), "add", ".ai-notes/billing-m1/README.md"], check=True)
+        _, lines = self.run_main("--label", "billing")
+        self.assertIn("; added /.ai-notes/billing-m1/prs.html to", lines[0])
+        status = subprocess.run(["git", "-C", str(self.repo), "status", "--porcelain", "--untracked-files=all"],
+                                capture_output=True, text=True, check=True).stdout
+        self.assertEqual(status, "A  .ai-notes/billing-m1/README.md\n")
+
+    def test_FR_PRO_09_the_opt_in_phrase_is_the_one_state_md_names(self):
+        state = (Path(__file__).resolve().parents[2] / "harness-common" / "references" / "state.md").read_text()
+        self.assertIn(overview.OPT_IN.format(".ai-notes/"), state)
+
 
 class SkillTextTest(unittest.TestCase):
     """FR-PRO-10: the skill text."""
