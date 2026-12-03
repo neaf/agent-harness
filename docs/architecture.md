@@ -43,7 +43,7 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 
 ## Modules
 
-27 modules, 14 code and 13 prompt, one responsibility each.
+28 modules, 15 code and 13 prompt, one responsibility each.
 
 ### Code
 
@@ -63,6 +63,7 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 | C12 | `skills/qa-session/scripts/check_page.py` | The mechanical rules of the QA page. Headings and fences through C6. |
 | C13 | `skills/storyboard/scripts/shoot.py` | Chrome headless shell adapter and screenshot CLI: find the shell (never a browser app), dump the DOM for `data-h`, shoot each theme. Pure parts (`find_chrome`, `page_url`, `shot_height`) apart from the subprocess calls. It stays in storyboard until a second skill needs a browser. |
 | C14 | `skills/pr-overview/scripts/overview.py` (+ `page.html`, the page template) | Pure parts: notes tables (through C6 headings), the grouping file, title prefixes, stage, blockers, stack links, the page. Then the run: collect through C4, render, write, add the private exclude through C5. Reads GitHub only. |
+| C15 | `skills/handoff/scripts/share.py` | The share-mode zip: collect the area, the run-state folders its files name and the `--include` paths (repo-relative, nothing outside the repo, symlinks skipped), scan them for secrets and stop on a finding, write the zip with `HANDOFF-README.md` through stdlib `zipfile`, build the start prompt. Repo root and name through C5. |
 
 ### Prompt
 
@@ -80,7 +81,7 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 | P10 | `skills/rearchitect/` | Rearchitect stages, state formats, docs style. |
 | P11 | `skills/storyboard/` (SKILL.md, `references/brief.md`, `page.md`, `skeleton.html`) | Storyboard procedure: frame, one Builder spawn (`general`, `strong`), check with C13, hand over, record the decisions in the requirements doc. No resume file of its own. Commits only when the user asks. |
 | P13 | `skills/pr-overview/` | When to write the project PR report, where its structure comes from, how to read and refresh it. Runs C14; no spawns, no resume file. |
-| P12 | `skills/handoff/` | The `/handoff [notes]` entry point: a pointer to the P4 handoff steps plus the user's notes (`$ARGUMENTS`). No steps of its own. |
+| P12 | `skills/handoff/` | The `/handoff [notes]` entry point: a pointer to the P4 handoff steps plus the user's notes (`$ARGUMENTS`). Its only steps are the share mode (`--share`): the handoff written for another person on another machine, C15, the secret-scan stop, the start prompt. |
 
 ## Model tiers
 
@@ -103,6 +104,7 @@ The procedure lives only in `harness-common/references/model-tiers.md`:
 - Rearchitect: run state in `.rearch/`, one `rearch-phase` per phase, models table in `.rearch/baseline.md`. Stage 6 moves the requirements and the architecture into `docs/` and deletes `.rearch/`.
 - PR overview: C14 reads the area README tables and `prs.json`, asks C4 for the PR list (search by label or qualifiers, then numbers), then for details of the open PRs only, builds milestones, stacks, stages and blockers, and writes `.ai-notes/<area>/prs.html` from `page.html`. If git would track the file, C5 calls add `.ai-notes/` to `info/exclude`. A session, a scheduled job or the user reruns it; nothing else reads the file.
 - Storyboard: the orchestrator frames the question, runs the tier gate (or reads the table from the work's ai-notes area), spawns one background Builder with the filled brief. The Builder writes `<project>/prototype/<topic>-storyboard.html` and runs C13. The orchestrator runs C13 again, reads the page cold, hands over and stops. Decisions go into the project's requirements doc. Screenshots stay in `<tmp>/storyboard-shots/`. Nothing is committed unless the user asks.
+- Shared handoff: the orchestrator writes the handoff file for another person (P12), then runs C15. C15 resolves the repo through C5, gathers `.ai-notes/<area>/`, the run-state folders its files name and the `--include` paths, and scans them. A finding stops it before anything is written; the user edits or confirms, and a rerun with `--accept-findings` writes. The zip goes to `~/Downloads/` (`<name>.part`, then renamed); the orchestrator prints the start prompt. Nothing is committed or sent.
 
 ## Process model
 
@@ -138,6 +140,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | build_integration_branch.py | `--target B --heads A,B [--from target\|<branch>] [--default B] [--message T] [--push] [--repo P] [--remote R]` | progress lines, `skipped <head>: already in <sha>`, last line `INTEGRATION_BRANCH_EVENT {json}` with `status` `pushed\|built\|unchanged\|conflict\|failed` | 0 pushed, built or unchanged; 1 conflict or failed |
 | review_threads.py | `list --pr N... [--repo OWNER/NAME]`, `resolve --thread ID...`, `reply --thread ID --body-file FILE\|-` | `list`: `#<pr> <id> bot\|human <login> <path>[:<line>] <url> \| <first line>`, then `<n> unresolved: <b> bot, <h> human`. `resolve`: `RESOLVED <id>`, `RESOLVED <id> (already)`, `REFUSED: <id> human thread (<login>), the user resolves it`, `FAIL <id>: <cause>`. `reply`: `REPLIED <id> <url>` then `RESOLVED <id>`; `REFUSED:` for a human or resolved thread; `FAIL <id>: replied, not resolved: <cause>`. All on stdout | 0, 1, 2 bad usage |
 | opencode.py | `models`, `apply-tiers --state FILE [--general TIER] [--project DIR]`, `clear-tiers [--project DIR]` | model ids one per line, or one line per file written, skipped or removed; `opencode.py: <cause>` on stderr; `reload failed: <cause>. Restart opencode, then resume` on stdout | 0, 1 |
+| share.py | `--area A --handoff FILE [--include PATH]... [--repo DIR] [--date YYYY-MM-DD] [--out-dir DIR] [--accept-findings] [--prompt]` | `wrote\|replaced <zip>: <n> files from <folders>, <size> KB[, <k> findings accepted]`, then the start prompt with `--prompt`; on findings `<file>:<line>: <kind>` per finding and `STOPPED: ...`; `share.py: <cause>` on stderr | 0 written, 1 stopped on findings, 2 bad arguments |
 | overview.py | `--area DIR [--label L]... [--search Q] [--pr N]... [--repo OWNER/NAME] [--title T] [--out FILE] [-v]` | `wrote <file>: <n> PRs, <stage counts>; <k> need attention (<s> s)` with optional `; not found: ...` and `; added .ai-notes/ to .git/info/exclude`; `-v` adds `#N <prefix> <group> <stage> \| <blockers>`; `FAIL <cause>` | 0 written, 1 gh failed, 2 no area, no PR, bad `prs.json` or bad arguments |
 | shoot.py | `<page.html> [--out DIR] [--width 1440] [--height 6000] [--theme light\|dark\|both]` | one `path  WxH` line per screenshot, suffix ` (no data-h, used --height)` or ` (clipped from H)`; `FAIL <reason>` | 0, 1 |
 
@@ -192,6 +195,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-GLB-01..12, -14 | P2 (installed by C1) |
 | FR-NOTES-01..08 | P4 |
 | FR-NOTES-09 | P12 (steps in P4) |
+| FR-NOTES-10..12 | P12, C15 on C5 |
 | FR-WRIT-01..07 | P5; citations in P7, P8, P9, P11 |
 | FR-APC-01..04, -06..-17, -20 | P7, C8, C9 |
 | FR-APC-05 | C8 on C6 |
