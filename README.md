@@ -55,6 +55,8 @@ Needs only `git` and `/usr/bin/python3` (Python 3.9+, standard library only). On
 
 The script lists every item it will `create`, `replace`, `backup` or `remove`, one line each. Changing anything that already exists (a `CLAUDE.md` you edited, a skill folder copied by hand) needs a `y` at the prompt, or `--yes`. Without a terminal and without `--yes` it stops and changes nothing. `--check` lists the changes and writes nothing.
 
+The global rules use the `frontend-design` skill for visual work. In Claude Code the script installs it from Anthropic's official plugin marketplace (`install claude plugin frontend-design`), and enables it if you turned it off, after the same confirmation. opencode has no way to load a Claude Code plugin, so when it can't find the skill the script prints one `note` line with the folder to copy into `~/.config/opencode/skills/frontend-design/`.
+
 - A real folder where a skill link or a file goes is never deleted. It moves to `agent-harness-backup/<timestamp>/` in the tool's config folder (`~/.claude/` or `~/.config/opencode/`).
 - A symlink where a file goes is replaced by the file, never written through.
 - `agent-harness-manifest.json` in each config folder lists what the script installed. A later run removes listed agents and skill links whose source is gone, and any skill link into this checkout whose target is gone. Links to other folders, such as your own skills, are never touched.
@@ -66,6 +68,7 @@ The script lists every item it will `create`, `replace`, `backup` or `remove`, o
 | 2 | Changes need `--yes`: no terminal to ask |
 | 3 | You declined at the prompt |
 | 4 | Invalid source: a missing folder or file, or a bad agent file (the file and the key are named) |
+| 5 | Installing a Claude Code plugin failed; everything else was applied |
 
 Force or skip a tool with `--claude 0|1` and `--opencode 0|1`.
 

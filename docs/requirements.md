@@ -20,6 +20,7 @@ Code: `install.py`, `skills/harness-common/scripts/claude_code.py`, `skills/harn
 - FR-INST-12: A symlink where a file goes is replaced by the file, never written through. A real folder where a file goes moves to the backup folder (FR-INST-13).
 - FR-INST-13: A real folder where a skill link goes moves to `agent-harness-backup/<timestamp>/` in the tool's config folder. It is never deleted.
 - FR-INST-14: A missing `agents/` or `skills/` folder, or a missing source file, exits 4 with the path named, not a traceback.
+- FR-INST-15: When Claude Code is installed, install makes sure the `frontend-design` plugin is installed and enabled at user scope, because the global rules name it for visual work (2026-12-03, the user: "super crucial"). It reads `claude plugin list --json`. A missing plugin is planned as `install claude plugin frontend-design`, which adds and asks nothing, like `create`; a disabled one as `enable claude plugin frontend-design`, which overrides the user's choice and needs `y` or `--yes` (FR-INST-08). Both run `claude plugin install frontend-design --marketplace anthropics/claude-plugins-official --scope user`. `--check` lists them and runs only the list. Without the `claude` binary, or when the list cannot be read, one `skip` line replaces the item. A failed install exits 5 after the other changes are applied. For opencode, which has no documented way to load a Claude Code plugin, a `frontend-design` missing from its global skill folders gives one `note` line naming the public folder to copy; install copies nothing.
 
 ## Plugin (PLG)
 
@@ -54,7 +55,7 @@ Code: `instructions/global.md`.
 - FR-GLB-05: Work across sessions, subagents or PRs keeps notes per the `ai-notes` skill; a session starts by reading `.ai-notes/README.md` when it exists.
 - FR-GLB-06: After a push, a PR open, or the start of a long local fix-and-test loop, arm `feedback-watch`, one watcher per set of PRs, re-armed when it expires.
 - FR-GLB-07: Machine time over tokens: hours of compute that give the exact answer beat many token-costly experiments, above all when reverse engineering (decompile, emulate or extract first, then one scripted batch for what is left; the user, 2026-11-27). External tools are understood from their documented surface, and what it leaves open is settled by one scripted check.
-- FR-GLB-08: Check the available skills before a task and name a fitting one in a delegated brief. Skills the harness does not ship (`frontend-design`, REA) are named "when available".
+- FR-GLB-08: Check the available skills before a task and name a fitting one in a delegated brief. Skills the harness does not ship (`frontend-design`, REA) are named "when available"; install adds `frontend-design` to Claude Code (FR-INST-15).
 - FR-GLB-09: PR, issue and ticket numbers in replies are Markdown links.
 - FR-GLB-10: Follow `writing-craft` before writing text a human reads and acts on.
 - FR-GLB-11: Every rule reads right in both tools: the file names no tool where the rule is general.
@@ -276,7 +277,7 @@ Each constraint is a fact in a topic doc under `skills/harness-common/topics/`, 
 - CON-CC-01: Claude Code agent frontmatter holds `name`, `description`, `tools` (a restriction list) and an optional `model` (a family alias, a full id, or `inherit`). [Claude Code](<../skills/harness-common/topics/Claude Code.md>) "Agent files".
 - CON-CC-02: The Monitor tool turns each stdout line of a command into a notification; `timeout_ms` is at most 1800000. "Monitor tool".
 - CON-CC-03: A Claude Code subagent can spawn subagents unless its `tools` leave out `Agent`. The harness agents leave it out, and briefs for `general-purpose` spawns say never spawn. "Nested spawns".
-- CON-CC-04: `frontend-design` is a Claude Code plugin skill under `~/.claude/plugins/cache/`; the harness neither ships nor installs it. "Other plugins".
+- CON-CC-04: `frontend-design` is a plugin in Anthropic's official marketplace (`claude-plugins-official`, source `anthropics/claude-plugins-official`), run as `frontend-design:frontend-design`. The harness does not ship it; `install.py` installs it with `claude plugin install` (FR-INST-15). opencode does not load Claude Code plugins. "Other plugins"; [opencode](<../skills/harness-common/topics/opencode.md>) "Skills from Claude Code plugins".
 - CON-CC-05: A plugin's manifest is `.claude-plugin/plugin.json`; its skills and agents are namespaced `<plugin>:<name>`, so a plugin skill never replaces a personal skill of the same name: both load and bare `/<name>` runs the personal one. The `agents` key replaces the `agents/` scan and takes file paths only. "Plugins".
 - CON-OC-01: opencode agent files use V2 frontmatter: `description`, `mode`, `permissions`, an optional `model` as `provider/model`; the name comes from the file name. A file with `permissions` drops V1 keys such as `tools`. [opencode](<../skills/harness-common/topics/opencode.md>).
 - CON-OC-02: opencode has no Monitor tool; a background shell job notifies the session only when it exits. "No Monitor tool".

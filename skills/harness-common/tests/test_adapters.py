@@ -38,6 +38,41 @@ class ClaudeCodeTest(unittest.TestCase):
         self.assertEqual(json.loads(line[len("description: "):]), META["description"])
 
 
+class ClaudePluginTest(unittest.TestCase):
+    """The `claude plugin list --json` shape pinned in Claude Code.md "Other plugins". Never runs the CLI."""
+
+    def state(self, entries):
+        return claude_code.plugin_state("frontend-design", "/h", runner=lambda args, home: json.dumps(entries))
+
+    def test_plugin_state_reads_id_and_enabled(self):
+        entry = {"id": "frontend-design@claude-plugins-official", "version": "1", "scope": "user",
+                 "enabled": True, "installPath": "/x", "projectEnabled": True}
+        self.assertEqual(self.state([entry]), "enabled")
+        self.assertEqual(self.state([dict(entry, enabled=False)]), "disabled")
+        self.assertEqual(self.state([dict(entry, enabled=False), dict(entry, id="frontend-design@synced")]),
+                         "enabled")
+        self.assertEqual(self.state([dict(entry, id="frontend-design-x@m"), dict(entry, id="other@m")]), "missing")
+        self.assertEqual(self.state([]), "missing")
+
+    def test_plugin_state_without_a_json_list_fails(self):
+        for out in ("", "nope", "{}"):
+            with self.assertRaises(claude_code.Failed):
+                claude_code.plugin_state("frontend-design", "/h", runner=lambda args, home, out=out: out)
+
+    def test_install_plugin_command(self):
+        calls = []
+        claude_code.install_plugin("p", "o/r", "/h", runner=lambda args, home, timeout: calls.append((args, home)))
+        self.assertEqual(calls, [(["plugin", "install", "p", "--marketplace", "o/r", "--scope", "user"], "/h")])
+
+    def test_run_sets_home_closes_stdin_and_names_the_failure(self):
+        done = subprocess.CompletedProcess([], 1, "", "x\n✘ Failed to install\n")
+        with mock.patch.object(claude_code.subprocess, "run", return_value=done) as run:
+            with self.assertRaisesRegex(claude_code.Failed, "^claude plugin list failed: ✘ Failed to install$"):
+                claude_code.run(["plugin", "list"], "/h")
+        kwargs = run.call_args.kwargs
+        self.assertEqual((kwargs["cwd"], kwargs["env"]["HOME"], kwargs["stdin"]), ("/h", "/h", subprocess.DEVNULL))
+
+
 class OpencodeTest(unittest.TestCase):
     def test_paths(self):
         p = opencode.paths("/h")

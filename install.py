@@ -6,8 +6,11 @@ Skills are symlinked. Agents are rendered from agents/*.md with the shared pream
 lists what this script owns, so a later run removes what is no longer planned.
 Every run also renders the Claude Code agents into build/agents/ of this checkout, the files
 .claude-plugin/plugin.json names, so the checkout loads as one plugin (FR-PLG-03).
+For Claude Code it also installs or enables the plugins the global rules depend on, such as
+frontend-design; for opencode it prints one line on how to add a missing one (FR-INST-15).
 Usage: install.py [--check] [--claude 0|1] [--opencode 0|1] [--yes]
-Exit: 0 done or clean, 1 drift (--check), 2 needs --yes without a terminal, 3 declined, 4 invalid source.
+Exit: 0 done or clean, 1 drift (--check), 2 needs --yes without a terminal, 3 declined, 4 invalid source,
+5 a plugin install failed (the files were applied).
 """
 import argparse, json, os, shutil, sys, time
 from pathlib import Path
@@ -225,8 +228,38 @@ def plan_host(p, items, stamp):
     return plan
 
 
-def apply(entry):
+def plan_claude_plugins(home):
+    """(plan entries, skip lines) that install or enable each plugin in claude_code.PLUGINS (FR-INST-15).
+
+    `install` adds a plugin and asks nothing, like `create`; `enable` overrides the user's choice and asks.
+    """
+    if not shutil.which(claude_code.BINARY):
+        return [], [f"skip    claude plugins: {claude_code.BINARY} not on PATH"]
+    plan, skipped = [], []
+    for name, source in claude_code.PLUGINS:
+        try:
+            state = claude_code.plugin_state(name, home)
+        except claude_code.Failed as e:
+            skipped.append(f"skip    claude plugin {name}: {e}")
+            continue
+        if state != "enabled":
+            verb = "install" if state == "missing" else "enable"
+            plan.append((verb, f"claude plugin {name}", "plugin", (name, source)))
+    return plan, skipped
+
+
+def opencode_skill_notes(home):
+    """One line per skill the global rules name that opencode cannot find, with where to copy it from."""
+    skills = opencode.paths(home)["skills"]
+    return [f"note    opencode has no {name} skill: copy {url} into {skills / name}/"
+            for name, url in opencode.EXTERNAL_SKILLS if not opencode.has_skill(home, name)]
+
+
+def apply(entry, home):
     _, dest, kind, payload = entry
+    if kind == "plugin":
+        claude_code.install_plugin(*payload, home)
+        return
     dest.parent.mkdir(parents=True, exist_ok=True)
     if kind == "backup":
         payload.parent.mkdir(parents=True, exist_ok=True)
@@ -264,20 +297,29 @@ def main(argv=None, home=None):
             print(f"install.py: {line}", file=sys.stderr)
         return 4
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    host_plan = []
+    host_plan, notes = [], []
     for adapter, flag in ((claude_code, a.claude), (opencode, a.opencode)):
         p = adapter.paths(home)
         use = flag if flag is not None else int(p["base"].exists() or bool(shutil.which(adapter.BINARY)))
         if use:
             host_plan += plan_host(p, desired(p, adapter, agents, instructions, preamble, skills), stamp)
+            if adapter is claude_code:
+                plugins, skipped = plan_claude_plugins(home)
+                host_plan += plugins
+                notes += skipped
+            else:
+                notes += opencode_skill_notes(home)
     plan = plugin_plan + host_plan
     for entry in plan:
         print(describe(entry))
+    for line in notes:
+        print(line)
     if a.check:
         print(f"{len(plan)} change(s) needed")
         return 1 if plan else 0
     # build/agents/ is generated, so only changes in the hosts' config folders ask (FR-PLG-03).
-    existing = [e for e in host_plan if e[0] != "create"]
+    # Installing a missing plugin adds, like `create`; enabling a disabled one asks (FR-INST-15).
+    existing = [e for e in host_plan if e[0] not in ("create", "install")]
     if existing and not a.yes:
         if not sys.stdin.isatty():
             print(f"{len(existing)} existing item(s) would be replaced, moved aside or removed. "
@@ -290,10 +332,15 @@ def main(argv=None, home=None):
         if answer.strip().lower() not in ("y", "yes"):
             print("Nothing changed.")
             return 3
+    failed = 0
     for entry in plan:
-        apply(entry)
-    print(f"{len(plan)} change(s) applied")
-    return 0
+        try:
+            apply(entry, home)
+        except claude_code.Failed as e:
+            print(f"install.py: {entry[1]}: {e}", file=sys.stderr)
+            failed += 1
+    print(f"{len(plan) - failed} change(s) applied" + (f", {failed} failed" if failed else ""))
+    return 5 if failed else 0
 
 
 if __name__ == "__main__":

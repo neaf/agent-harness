@@ -9,7 +9,7 @@ How agent-harness is built: modules, data flow, interfaces. Requirement IDs refe
 - The checkout root is also a Claude Code plugin. Agents need rendering (the preamble, a quoted description, no `tier`), and the manifest's `agents` key replaces the `agents/` scan, so it names generated files in `build/agents/` rather than the sources; the neutral sources stay the one copy (FR-PLG-01, -03). Skills keep bare agent names; the orchestrator resolves each to the listed name, bare or `harness:`-prefixed, at spawn time (FR-PLG-04).
 - No model name or id in the repo. Tiers are resolved per run through `harness-common/references/model-tiers.md`, the one place every tiered spawn goes through (FR-AGT-07, -08).
 - Two layers. Only the orchestrator session spawns. A skill that uses another skill (execute uses qa-session and feedback-watch) runs it in the orchestrator, never in a subagent. Installed agents get no spawn tool on either host (NFR-13).
-- External skills the repo does not ship (`frontend-design`, REA) are named "when available", and each skill that names one says what to do without it.
+- External skills the repo does not ship (`frontend-design`, REA) are named "when available", and each skill that names one says what to do without it. `install.py` installs `frontend-design` into Claude Code through the documented `claude plugin` commands, never by copying plugin files; opencode gets a one-line note instead (FR-INST-15).
 - One fact in one place. The agent preamble lives in `references/preamble.md` and install puts it above every agent. External facts live in one topic doc each, conventions in one reference each (NFR-09).
 
 ## Overview
@@ -49,9 +49,9 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 
 | # | Module | Responsibility |
 |---|---|---|
-| C1 | `install.py` | Read and validate agent sources, plan writes, links and prunes, confirm, apply with backup, keep a manifest. Planning is pure and separate from the apply step. Every run also plans the plugin's rendered agents in `build/agents/` (`plan_plugin`), which never ask: only items in a tool's config folder need confirmation. |
-| C2 | `skills/harness-common/scripts/claude_code.py` | Claude Code adapter: install paths, agent rendering (quoted `description`, `tools` without any spawn tool, no `model` line). |
-| C3 | `skills/harness-common/scripts/opencode.py` | opencode adapter: install paths, agent rendering (`mode: subagent`, V2 `permissions` from `tools` with the `subagent` action denied, the `execute` sandbox line), model listing, and the per-run tier overrides (`apply-tiers`, `clear-tiers`). |
+| C1 | `install.py` | Read and validate agent sources, plan writes, links and prunes, confirm, apply with backup, keep a manifest. Planning is pure and separate from the apply step. Every run also plans the plugin's rendered agents in `build/agents/` (`plan_plugin`), which never ask: only items in a tool's config folder need confirmation. For Claude Code it plans the plugins the global rules depend on (`plan_claude_plugins`: `install` asks nothing, `enable` asks); for opencode it prints a `note` per such skill it cannot find (FR-INST-15). |
+| C2 | `skills/harness-common/scripts/claude_code.py` | Claude Code adapter: install paths, agent rendering (quoted `description`, `tools` without any spawn tool, no `model` line), and the `claude plugin` calls: `run` (HOME and working folder set to the home, stdin closed), `plugin_state` from `plugin list --json`, `install_plugin`. `PLUGINS` names each plugin and its marketplace source. |
+| C3 | `skills/harness-common/scripts/opencode.py` | opencode adapter: install paths, agent rendering (`mode: subagent`, V2 `permissions` from `tools` with the `subagent` action denied, the `execute` sandbox line), `has_skill` over the global skill folders with `EXTERNAL_SKILLS` and their public source, model listing, and the per-run tier overrides (`apply-tiers`, `clear-tiers`). |
 | C4 | `skills/harness-common/scripts/github.py` | GitHub adapter over `gh`: one runner, `GhError`, one paginated GraphQL PR snapshot, one thread by id, reply to a thread, resolve a thread; the check rules (`latest_checks`, `checks`) shared by C7 and C14; the overview reads (PR search, PRs by number, details of open PRs in chunks that halve on a gateway timeout). |
 | C5 | `skills/harness-common/scripts/git.py` | git adapter: runner, `GitError` and `Conflict`, version gate, identity check, remote branch existence by `ls-remote`, fetch with explicit refspecs, merge-tree, commit-tree, ancestor test, plain push. |
 | C6 | `skills/harness-common/scripts/markdown.py` | Pure Markdown structure: fence mask, ATX headings outside fences, section ranges by heading, SHA-256 over one or more (file, heading) pairs. |
@@ -97,6 +97,7 @@ The procedure lives only in `harness-common/references/model-tiers.md`:
 ## Data flow
 
 - Install: `agents/*.md` and `preamble.md` -> C1 validates -> C2 and C3 render -> plan (write, link, prune, backup) -> `--check` prints the plan, or apply after confirmation -> `<host config>/agent-harness-manifest.json` lists what C1 owns, so a later run can prune it. Links into the checkout are also pruned when their target is gone. Links pointing elsewhere are never touched.
+- Plugins the rules depend on, in the same run: C1 asks C2 `plugin_state` (`claude plugin list --json`) -> an `install` or `enable` item in the Claude Code plan -> applied after the files by C2 `install_plugin` (`claude plugin install <name> --marketplace <source> --scope user`). For opencode, C3 `has_skill` -> a `note` line. Neither writes a file of C1's manifest (FR-INST-15).
 - Plugin, in the same run as Install: `agents/*.md` and `preamble.md` -> C1 validates and checks the `agents` list of `.claude-plugin/plugin.json` -> C2 renders -> `build/agents/` (gitignored), planned before the host items and applied without asking. A person runs one command; no separate plugin step exists (2026-12-03). A host app that bundles a copy runs `install.py --claude 0 --opencode 0` in it, which renders only `build/agents/`. A host loads the checkout root as a plugin: skills straight from `skills/`, agents from `build/agents/`. One source: the rendered files are generated, and the manifest's list is checked against `agents/` by C1 and by a repo test (FR-PLG-03).
 - Plan to code: attack-plan-create writes drafts under `.attack-plan/<slug>/draft/`. Task blocks follow the schema in `references/executable-plan.md`, checked by `check_draft.py --tasks`. Execute gates its input on `gate.py status` when `gates.json` exists, else grades by hand, then runs `check_draft.py --tasks --milestone <n>`. Each block's "Context for an outside reviewer" opens its PR description.
 - CI and review: after a push the orchestrator arms feedback-watch (C7) with `--until bots`. C7 polls C4 snapshots and prints change lines. In the review pass, `review_threads.py list` feeds the FIX/REPLY table. A pushed FIX on a bot thread is closed with `review_threads.py resolve`; a bot thread decided REPLY gets its text posted and the thread resolved with `review_threads.py reply`. Human threads go to the user, with the fix commit or the reply text (FR-APE-15).
@@ -131,7 +132,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 
 | Script | Signature | Output | Exit |
 |---|---|---|---|
-| install.py | `[--check] [--claude 0\|1] [--opencode 0\|1] [--yes]` | one line per planned item (`create`, `replace`, `backup`, `remove`), a summary line | 0 done or clean, 1 drift with `--check`, 2 needs `--yes` without a terminal, 3 declined, 4 invalid source (file and key named) |
+| install.py | `[--check] [--claude 0\|1] [--opencode 0\|1] [--yes]` | one line per planned item (`create`, `replace`, `backup`, `remove`, `install` or `enable` for a Claude Code plugin), a `skip` or `note` line per plugin or skill it cannot handle, a summary line | 0 done or clean, 1 drift with `--check`, 2 needs `--yes` without a terminal, 3 declined, 4 invalid source (file and key named), 5 a plugin install failed (the other changes applied) |
 | watch.py pr | `N... [--repo OWNER/NAME] [--reviewer LOGIN]... [--interval S] [--until all\|ci\|bots] [--timeout MIN] [--allow-no-checks] [--once]` | `#N <sha> \| CI running\|done \| failing: ... \| reviewed\|waiting for review: ... \| unresolved threads: N (human M)`, `#N merged\|closed, stopped watching`; `skipped #N this round: <cause>` on stderr; last line `ALL DONE`, `CI DONE`, `BOTS DONE`, `NOT DONE`, `TIMEOUT` or `GH FAILING: <cause>` | 0, 1 not done, 2 bad arguments, 3 timeout, 4 gh failing |
 | watch.py local | `--cmd C... [--path P]... [--interval 2] [--debounce 1] [--cmd-timeout 600] [--timeout MIN] [--once]` | `PASS <cmd>`, `FAIL <cmd> (exit N)` or `(timed out)` with the last 15 lines; with `--once` last line `ALL PASS` or `FAILED: <cmds>`; `TIMEOUT` | 0, 1, 2 bad arguments, 3 timeout |
 | gate.py | `open <work> <stage> <section> [--file F [--heading H]]...`, `grilled <work> <section> --rounds N --open-findings N`, `approve <work> <section> --by NAME`, `skip`, `reopen <work> <section> --reason TEXT`, `status <work>`, `verify <work>` | status table on stdout, `REFUSED: <reason>` on stderr | 0, 1 refused or verify problems, 2 bad command line |
@@ -175,13 +176,14 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | Notion MCP | none (prompt only, through `publishing.md`) | [Notion MCP](<../skills/harness-common/topics/Notion MCP.md>) |
 | macOS system Python | the bootstrap line in each script | [macOS Python](<../skills/harness-common/topics/macOS Python.md>) |
 | Chrome headless shell (Playwright cache) | `skills/storyboard/scripts/shoot.py` | [Chrome headless shell](<../skills/harness-common/topics/Chrome headless shell.md>) |
-| `frontend-design` (Claude Code plugin) | none, named "when available" in P2 and P11 | [Claude Code](<../skills/harness-common/topics/Claude Code.md>) "Other plugins" |
+| `frontend-design` (Claude Code plugin) | `claude_code.py` (`claude plugin` calls), `opencode.py` (`has_skill`); named "when available" in P2 and P11 | [Claude Code](<../skills/harness-common/topics/Claude Code.md>) "Other plugins"; [opencode](../skills/harness-common/topics/opencode.md) "Skills from Claude Code plugins" |
 
 ## Requirement to module traceability
 
 | Requirement | Module |
 |---|---|
 | FR-INST-01..14 | C1, C2, C3 |
+| FR-INST-15 | C1 `plan_claude_plugins`, `opencode_skill_notes`; C2 `plugin_state`, `install_plugin`; C3 `has_skill` |
 | FR-PLG-01 | `.claude-plugin/plugin.json`, C1 |
 | FR-PLG-02 | P1 `SKILL.md` frontmatter |
 | FR-PLG-03 | C1 `plan_plugin`, C2 |

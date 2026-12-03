@@ -34,6 +34,27 @@ class InstallTest(unittest.TestCase):
             self.build if install.ROOT == REPO else install.ROOT / install.PLUGIN_AGENTS))
         out.start()
         self.addCleanup(out.stop)
+        # Never call the real claude CLI: a fake on PATH whose plugin list holds frontend-design, enabled.
+        self.plugins = [{"id": "frontend-design@claude-plugins-official", "enabled": True, "scope": "user"}]
+        self.calls = []
+        self.real_has_skill = install.opencode.has_skill
+        for patch in (mock.patch.object(install.shutil, "which", side_effect=lambda name: f"/bin/{name}"),
+                      mock.patch.object(claude_code, "run", side_effect=self.fake_claude),
+                      mock.patch.object(install.opencode, "has_skill", return_value=True)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def fake_claude(self, args, home, timeout=60):
+        self.calls.append(args)
+        self.assertEqual(home, self.home)
+        if args[:2] == ["plugin", "list"]:
+            return json.dumps(self.plugins)
+        if args[:2] == ["plugin", "install"]:
+            if getattr(self, "install_fails", False):
+                raise claude_code.Failed("claude plugin install failed: offline")
+            self.plugins = [{"id": f"{args[2]}@claude-plugins-official", "enabled": True, "scope": "user"}]
+            return ""
+        raise AssertionError(f"unexpected claude {args}")
 
     def tearDown(self):
         shutil.rmtree(self.home)
@@ -320,6 +341,74 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(any(line.startswith(f"backup  {self.claude / 'CLAUDE.md'} -> ") for line in lines), lines)
         self.assertTrue((self.claude / "CLAUDE.md").is_file())
+
+    INSTALL = ["plugin", "install", "frontend-design", "--marketplace", "anthropics/claude-plugins-official",
+               "--scope", "user"]
+
+    def test_FR_INST_15_missing_plugin_is_listed_by_check_and_installed_without_asking(self):
+        self.install()
+        self.plugins = []
+        code, lines, _ = self.install("--check")
+        self.assertEqual((code, lines), (1, ["install claude plugin frontend-design", "1 change(s) needed"]))
+        self.assertNotIn(self.INSTALL, self.calls)
+        code, lines, _ = self.install()  # no terminal, no --yes: adding asks nothing
+        self.assertEqual((code, lines[-1]), (0, "1 change(s) applied"))
+        self.assertEqual(self.calls[-1], self.INSTALL)
+        self.assertEqual(self.install("--check")[:2], (0, ["0 change(s) needed"]))
+
+    def test_FR_INST_15_disabled_plugin_is_enabled_only_after_confirmation(self):
+        self.install()
+        self.plugins[0]["enabled"] = False
+        code, _, err = self.install()
+        self.assertEqual(code, 2)
+        self.assertIn("Rerun with --yes", err)
+        self.assertNotIn(self.INSTALL, self.calls)
+        code, lines, _ = self.install("--yes")
+        self.assertEqual((code, lines[0], self.calls[-1]), (0, "enable  claude plugin frontend-design", self.INSTALL))
+
+    def test_FR_INST_15_failed_plugin_install_exits_5_after_the_files(self):
+        self.plugins, self.install_fails = [], True
+        code, lines, err = self.install()
+        self.assertEqual(code, 5)
+        self.assertEqual(lines[-1], f"{self.planned_count()} change(s) applied, 1 failed")
+        self.assertIn("claude plugin frontend-design: claude plugin install failed: offline", err)
+        self.assertTrue((self.claude / "CLAUDE.md").is_file())
+
+    def test_FR_INST_15_without_the_claude_binary_one_skip_line(self):
+        self.install()
+        with mock.patch.object(install.shutil, "which", return_value=None):
+            code, lines, _ = self.install("--check")
+        self.assertEqual((code, lines), (0, ["skip    claude plugins: claude not on PATH", "0 change(s) needed"]))
+        self.assertEqual(self.calls.count(["plugin", "list", "--json"]), 1)
+
+    def test_FR_INST_15_unreadable_plugin_list_is_skipped(self):
+        self.install()
+        with mock.patch.object(claude_code, "run", return_value="not json"):
+            code, lines, _ = self.install("--check")
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[0], "skip    claude plugin frontend-design: claude plugin list --json printed no JSON list")
+
+    def test_FR_INST_15_claude_0_never_runs_the_cli(self):
+        with redirect_stdout(io.StringIO()):
+            install.main(["--check", "--claude", "0", "--opencode", "0"], home=self.home)
+        self.assertEqual(self.calls, [])
+
+    def test_FR_INST_15_opencode_without_the_skill_gets_one_note(self):
+        self.install()
+        install.opencode.has_skill.return_value = False
+        code, lines, _ = self.install("--check")
+        self.assertEqual(code, 0)
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(lines[0].startswith("note    opencode has no frontend-design skill: copy https://github.com/"))
+        self.assertTrue(lines[0].endswith(f"into {self.opencode / 'skills' / 'frontend-design'}/"), lines[0])
+
+    def test_FR_INST_15_opencode_finds_the_skill_in_its_global_folders(self):
+        self.assertFalse(self.real_has_skill(self.home, "frontend-design"))
+        for folder in (self.home / ".agents" / "skills", self.claude / "skills", self.opencode / "skills"):
+            (folder / "frontend-design").mkdir(parents=True)
+            (folder / "frontend-design" / "SKILL.md").write_text("x\n")
+            self.assertTrue(self.real_has_skill(self.home, "frontend-design"))
+            shutil.rmtree(folder / "frontend-design")
 
 
 if __name__ == "__main__":
