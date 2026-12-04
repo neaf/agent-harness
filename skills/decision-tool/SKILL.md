@@ -31,7 +31,7 @@ Each input has a default. Ask for a missing one, one question at a time.
 2. **Decide the screens early.** Keep the screens that show a decision. Look for the project's own screenshot or capture tool (its `AGENTS.md`, `README`, scripts). Try one screen first, with one attempt and one retry. If it works, the Builder captures the rest the same way. If it fails, the Builder leaves that screen out of the capture and records the reason; the tool still works without it. Never let a screen block the tool. Without a capture tool, skip the screens and say so on the overview.
 3. **Delegate the build.** Start the Builder (Spawns below) in the background, following the delegation rule in the global instructions. Its description begins `For review: `, and its whole prompt is the brief in `references/brief.md`, filled in. The Builder copies the template, writes `build_data.py` and runs it to produce `data.js`, and writes the screenshots and their manifest.
 4. **Verify** the result before handing it over, with the checks in "Verification" below.
-5. **Hand over and stop.** Say what the tool is, where it lives, how to open it (`! open <tool folder>/index.html`) and what to look at first: the overview's numbers, then the group with the most items. Wait for the author's review. Build nothing on the answers yet.
+5. **Hand over and stop.** Say what the tool is, where it lives, how to open it (`open <tool folder>/index.html`) and what to look at first: the overview's numbers, then the group with the most items. Wait for the author's review. Build nothing on the answers yet.
 6. **Fold the answers back** when the author exports, as in "Folding the answers back".
 
 ## Template
