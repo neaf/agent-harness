@@ -82,6 +82,7 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 | P11 | `skills/storyboard/` (SKILL.md, `references/brief.md`, `page.md`, `skeleton.html`) | Storyboard procedure: frame, one Builder spawn (`general`, `strong`), check with C13, hand over, record the decisions in the requirements doc. No resume file of its own. Commits only when the user asks. |
 | P13 | `skills/pr-overview/` | When to write the project PR report, where its structure comes from, how to read and refresh it. Runs C14; no spawns, no resume file. |
 | P12 | `skills/handoff/` | The `/handoff [notes]` entry point: a pointer to the P4 handoff steps plus the user's notes (`$ARGUMENTS`). Its only steps are the share mode (`--share`): the handoff written for another person on another machine, C15, the secret-scan stop, the start prompt. |
+| P14 | `skills/decision-tool/` (SKILL.md, `references/data-format.md`, `brief.md`, `sample-data.js`, `template/`) | Decision tool procedure: frame the decisions, choose the screens, one Builder spawn (`general`, `strong`) that writes `build_data.py` and `data.js`, headless checks, hand-over, fold-back. The template is the shell (`index.html`, `app.js`, `styles.css`), copied unchanged; no script of its own. |
 
 ## Model tiers
 
@@ -105,6 +106,7 @@ The procedure lives only in `harness-common/references/model-tiers.md`:
 - Rearchitect: run state in `.rearch/`, one `rearch-phase` per phase, models table in `.rearch/baseline.md`. Stage 6 moves the requirements and the architecture into `docs/` and deletes `.rearch/`.
 - PR overview: C14 reads the area README tables and `prs.json`, asks C4 for the PR list (search by label or qualifiers, then numbers), then for details of the open PRs only, builds milestones, stacks, stages and blockers, and writes `.ai-notes/<area>/prs.html` from `page.html`. If git would track the file, C5 calls add `.ai-notes/` to `info/exclude`. A session, a scheduled job or the user reruns it; nothing else reads the file.
 - Storyboard: the orchestrator frames the question, runs the tier gate (or reads the table from the work's ai-notes area), spawns one background Builder with the filled brief. The Builder writes `<project>/prototype/<topic>-storyboard.html` and runs C13. The orchestrator runs C13 again, reads the page cold, hands over and stops. Decisions go into the project's requirements doc. Screenshots stay in `<tmp>/storyboard-shots/`. Nothing is committed unless the user asks.
+- Decision tool: the orchestrator frames the decisions and chooses the screens, then spawns one background Builder with the filled brief. The Builder copies the template, writes `build_data.py` and runs it to produce `data.js` from the source notes, and captures the screens. The orchestrator checks the tool headless (chrome-headless-shell, through the Playwright library, see the topic doc), hands over and stops. The author's export folds back into the source notes as dated decisions. Nothing is committed unless the user asks.
 - Shared handoff: the orchestrator writes the handoff file for another person (P12), then runs C15. C15 resolves the repo through C5, gathers `.ai-notes/<area>/`, the run-state folders its files name and the `--include` paths, and scans them. A finding stops it before anything is written; the user edits or confirms, and a rerun with `--accept-findings` writes. The zip goes to `~/Downloads/` (`<name>.part`, then renamed); the orchestrator prints the start prompt. The README in the zip is instructions for the receiving AI session (inspect, find the checkout, extract, exclude, read the handoff). Nothing is committed or sent.
 
 ## Process model
@@ -193,9 +195,10 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-AGT-04 | C2 `tools`, C3 permission map |
 | FR-AGT-05 | P1 `subagents.md` |
 | FR-AGT-06 | P1 `preamble.md`, C3 sandbox line |
-| FR-AGT-07 | P1 `model-tiers.md`, C3; `Spawns` tables in P7, P8, P9, P10, P11 |
+| FR-AGT-07 | P1 `model-tiers.md`, C3; `Spawns` tables in P7, P8, P9, P10, P11, P14 |
 | FR-AGT-08 | `tests/test_repo_rules.py` over every tracked or untracked, non-ignored file |
-| FR-GLB-01..12, -14..19 | P2 (installed by C1) |
+| FR-GLB-01..12, -14..20 | P2 (installed by C1) |
+| FR-DT-01..14 | P14, template in `skills/decision-tool/references/template/` |
 | FR-NOTES-01..08 | P4 |
 | FR-NOTES-09 | P12 (steps in P4) |
 | FR-NOTES-10..12 | P12, C15 on C5 |

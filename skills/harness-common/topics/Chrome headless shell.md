@@ -63,3 +63,14 @@ Code: `shoot.py:17` (`MAX_HEIGHT`), `:62-71` (`shot_height`): a taller page is s
 | The same in a desktop browser opening the page by double-click: `unverified`. | none |
 
 Code: `skills/storyboard/references/skeleton.html:8-11` (the commented-out font block).
+
+## Driving it from a script
+
+`shoot.py` only dumps and screenshots. A check that clicks, reloads or downloads needs a driver: the `playwright-core` library with the shell as `executablePath`. Used by `skills/decision-tool/SKILL.md` "Verification".
+
+| Fact | Source |
+|---|---|
+| `chromium.launch({ executablePath: <shell>, headless: true })` starts `chrome-headless-shell` from the Playwright cache, build 1254, with `playwright-core` 1.65.2 installed in a temporary folder. | Scripted check, 2026-12-04 |
+| On that run a `file://` page loads its own scripts, keeps `localStorage` across a reload, offers a download and takes a file on an `<input type="file">`, and the keyboard reaches its handlers. | Scripted check, 2026-12-04 (the decision-tool sample, 25 checks) |
+| A missing image on a `file://` page logs one `ERR_FILE_NOT_FOUND` console error per load. | Scripted check, 2026-12-04 |
+| No global `playwright-core` was installed on 2026-12-04; the check installed it from npm into a temporary folder, never into a project. | Scripted check (`npm ls -g`), 2026-12-04; `skills/decision-tool/SKILL.md` "Verification" |
