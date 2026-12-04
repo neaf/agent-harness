@@ -40,7 +40,7 @@ Put the precondition, the warning and the expected result before or beside the a
 ## 3. Words
 
 - Find the word where the reader could misread, and replace it with the exact one. "Today" and "current" are the usual traps: "the current version" can mean production or the build under test. "The version deployed to staging" is one phrase and settles it. One precise word beats three clarifying sentences.
-- Write for the reader's place in the text. Spec ids such as "see case R4" or "as in D1" make the reader search, which is the author's index, not theirs. Remove them: say the thing again in a few words, or put it where it is needed.
+- No numbered ids in text a human reads: no "Q10", "P7", "R4", "D1", "decision 26", "case 3 of the worksheet", in replies, pages, PR descriptions or any of the forms above. People don't follow them; they are the author's index, not the reader's. Name the thing in a few words instead ("the current-firm question", "the rule that every query starts from the firm"). Ids stay in AI-facing docs only: requirements and architecture docs, notes, briefs and run state, where agents look them up. A sequence the reader walks through may still be numbered steps.
 - Use the reader's vocabulary: product names, screen labels, the role's own term. Not internal ids, class names or template labels.
 - One term per concept, held constant from first use to last. A synonym for variety reads as a second concept.
 - Concrete nouns and verbs. "The Reports tab lists 3 clients" beats "the view reflects the assignment". Cut "should", "may", "simply", "robust", "seamlessly", "ensure", "leverage" unless they carry a real meaning.
