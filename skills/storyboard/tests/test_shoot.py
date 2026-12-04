@@ -4,13 +4,31 @@ from pathlib import Path
 from unittest import mock
 
 SKILL = Path(__file__).resolve().parent.parent
-SKELETON = SKILL / "references" / "skeleton.html"
 sys.path.insert(0, str(SKILL / "scripts"))
 import shoot  # noqa: E402
 from shoot import find_chrome, page_url, shot_height  # noqa: E402
 
 ARCH = "arm64" if platform.machine() == "arm64" else "x64"
 OTHER_ARCH = "x64" if ARCH == "arm64" else "arm64"
+
+# The page side of the contract (SKILL.md "Rules"): ?theme= and data-h after document.fonts.ready.
+PAGE = """<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Invented storyboard</title>
+<style>
+  :root { color-scheme: light; background: #fff; color: #222; }
+  :root[data-theme="dark"] { color-scheme: dark; background: #111; color: #eee; }
+  .frame { height: 1600px; border: 1px solid currentColor; }
+</style></head>
+<body><h1>Choosing a folder</h1><div class="frame">Every folder here is invented.</div>
+<script>
+const root = document.documentElement;
+root.dataset.theme = new URLSearchParams(location.search).get("theme") || "light";
+const mark = () => { root.dataset.h = root.scrollHeight; };
+mark();
+document.fonts.ready.then(mark);
+</script></body></html>
+"""
 
 
 def executable(path):
@@ -118,20 +136,22 @@ class MainTest(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         self.chrome = executable(self.tmp / "bin" / "chrome-headless-shell")
         self.out = self.tmp / "shots"
+        self.page = self.tmp / "topic-storyboard.html"
+        self.page.write_text(PAGE)
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
-    def main(self, fake, *args, page=SKELETON, env=None):
+    def main(self, fake, *args, page=None, env=None, out=True):
         """Returns (exit code, stdout lines, stdout and stderr lines)."""
-        out, err = io.StringIO(), io.StringIO()
-        argv = ["shoot.py", str(page), "--out", str(self.out), *args]
+        out_lines, err = io.StringIO(), io.StringIO()
+        argv = ["shoot.py", str(page or self.page), *(("--out", str(self.out)) if out else ()), *args]
         patches = [mock.patch.object(sys, "argv", argv),
                    mock.patch.dict(os.environ, env if env is not None else {"CHROME": self.chrome})]
         if fake:
             patches.append(mock.patch.object(shoot.subprocess, "run", fake))
         code = 0
-        with redirect_stdout(out), redirect_stderr(err):
+        with redirect_stdout(out_lines), redirect_stderr(err):
             for patch in patches:
                 patch.start()
             try:
@@ -141,7 +161,7 @@ class MainTest(unittest.TestCase):
             finally:
                 for patch in reversed(patches):
                     patch.stop()
-        return code or 0, out.getvalue().splitlines(), (out.getvalue() + err.getvalue()).splitlines()
+        return code or 0, out_lines.getvalue().splitlines(), (out_lines.getvalue() + err.getvalue()).splitlines()
 
     def assert_one_fail_line(self, code, lines):
         self.assertEqual(code, 1)
@@ -152,28 +172,50 @@ class MainTest(unittest.TestCase):
         fake = FakeChrome()
         code, stdout, _ = self.main(fake)
         self.assertEqual(code, 0)
-        self.assertEqual(stdout, [f"{self.out / 'skeleton-light.png'}  1440x3048",
-                                  f"{self.out / 'skeleton-dark.png'}  1440x3048"])
+        self.assertEqual(stdout, [f"{self.out / 'topic-storyboard-light.png'}  1440x3048",
+                                  f"{self.out / 'topic-storyboard-dark.png'}  1440x3048"])
         dumps = [cmd for cmd in fake.calls if "--dump-dom" in cmd]
         self.assertEqual(len(dumps), 2)
         self.assertTrue(all("--window-size=1440,900" in cmd for cmd in dumps))
         self.assertTrue(all(cmd[0] == self.chrome for cmd in fake.calls))
-        self.assertTrue(fake.calls[0][-1].endswith("skeleton.html?theme=light"))
+        self.assertTrue(fake.calls[0][-1].endswith("topic-storyboard.html?theme=light"))
+
+    def test_FR_SB_09_each_run_without_out_gets_its_own_folder(self):
+        folders = []
+        try:
+            for _ in range(2):
+                code, stdout, _ = self.main(FakeChrome(), "--theme", "light", out=False)
+                self.assertEqual(code, 0)
+                shot = Path(stdout[0].split("  ")[0])
+                self.assertEqual(shot.name, "topic-storyboard-light.png")
+                self.assertTrue(shot.parent.name.startswith("storyboard-shots-"), shot)
+                self.assertEqual(shot.parent.parent, Path(tempfile.gettempdir()))
+                folders.append(shot.parent)
+            self.assertNotEqual(folders[0], folders[1])
+        finally:
+            for folder in folders:
+                shutil.rmtree(folder, ignore_errors=True)
+
+    def test_FR_SB_09_no_folder_is_made_when_the_run_fails_early(self):
+        before = set(Path(tempfile.gettempdir()).glob("storyboard-shots-*"))
+        code, _, _ = self.main(FakeChrome(), page=self.tmp / "missing.html", out=False)
+        self.assertEqual(code, 1)
+        self.assertEqual(set(Path(tempfile.gettempdir()).glob("storyboard-shots-*")), before)
 
     def test_one_theme_and_width(self):
         code, stdout, _ = self.main(FakeChrome(), "--theme", "dark", "--width", "800")
-        self.assertEqual((code, stdout), (0, [f"{self.out / 'skeleton-dark.png'}  800x3048"]))
+        self.assertEqual((code, stdout), (0, [f"{self.out / 'topic-storyboard-dark.png'}  800x3048"]))
 
     def test_a_dump_without_data_h_uses_the_height_option(self):
         code, stdout, _ = self.main(FakeChrome(dom="<html><head>"), "--theme", "light", "--height", "5000")
         self.assertEqual(code, 0)
-        self.assertEqual(stdout, [f"{self.out / 'skeleton-light.png'}  1440x5000 (no data-h, used --height)"])
+        self.assertEqual(stdout, [f"{self.out / 'topic-storyboard-light.png'}  1440x5000 (no data-h, used --height)"])
 
     def test_FR_SB_12_a_page_taller_than_the_limit_is_clipped(self):
         fake = FakeChrome(dom='<html data-h="250000"><head>')
         code, stdout, _ = self.main(fake, "--theme", "light")
         self.assertEqual(code, 0)
-        self.assertEqual(stdout, [f"{self.out / 'skeleton-light.png'}  1440x200000 (clipped from 250000)"])
+        self.assertEqual(stdout, [f"{self.out / 'topic-storyboard-light.png'}  1440x200000 (clipped from 250000)"])
         self.assertIn("--window-size=1440,200000", fake.calls[-1])
 
     def test_a_failed_screenshot_without_stderr_names_the_cause(self):
@@ -210,37 +252,16 @@ class MainTest(unittest.TestCase):
         self.assertTrue(lines[0].endswith("renderer crashed"), lines)
 
 
-class SkeletonTest(unittest.TestCase):
-    def setUp(self):
-        self.html = SKELETON.read_text()
-
-    def test_FR_SB_08_os_reduced_motion_stops_every_animation(self):
-        rules = []
-        for start in [m.end() for m in re.finditer(r"@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{", self.html)]:
-            depth, end = 1, start
-            while depth:
-                depth += {"{": 1, "}": -1}.get(self.html[end], 0)
-                end += 1
-            rules += re.findall(r"([^{}]+)\{([^{}]*)\}", self.html[start:end - 1])
-        self.assertTrue(rules)
-        self.assertTrue(any(any(sel.strip().startswith("*") for sel in selectors.split(","))
-                            and re.search(r"animation(-name)?\s*:\s*none", body)
-                            for selectors, body in rules), rules)
-
-    def test_FR_SB_05_keyboard_section_is_named_keyboard_path(self):
-        self.assertNotIn("Keyboard only", self.html)
-        self.assertRegex(self.html, r'<a href="#keys">Keyboard path</a>')
-        self.assertRegex(self.html, r"<h2[^>]*>Keyboard path</h2>")
-
-
 class RealShellTest(unittest.TestCase):
-    """The skeleton through the real headless shell. Skipped when none is installed."""
+    """An invented page through the real headless shell. Skipped when none is installed."""
 
-    def test_skeleton_renders_in_both_themes(self):
+    def test_page_renders_in_both_themes(self):
         if not find_chrome():
             self.skipTest("no chrome-headless-shell found")
-        with tempfile.TemporaryDirectory() as out:
-            done = subprocess.run([sys.executable, "-I", str(SKILL / "scripts" / "shoot.py"), str(SKELETON), "--out", out],
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as out:
+            page = Path(folder, "topic-storyboard.html")
+            page.write_text(PAGE)
+            done = subprocess.run([sys.executable, "-I", str(SKILL / "scripts" / "shoot.py"), str(page), "--out", out],
                                   capture_output=True, text=True, timeout=600)
             self.assertEqual(done.returncode, 0, done.stderr)
             lines = done.stdout.splitlines()
@@ -248,7 +269,7 @@ class RealShellTest(unittest.TestCase):
             for line, theme in zip(lines, ("light", "dark")):
                 match = re.fullmatch(r"(.+\.png)  1440x(\d+)", line)
                 self.assertTrue(match, line)
-                self.assertTrue(match.group(1).endswith(f"skeleton-{theme}.png"))
+                self.assertTrue(match.group(1).endswith(f"topic-storyboard-{theme}.png"))
                 self.assertGreater(int(match.group(2)), 900)
                 self.assertEqual(Path(match.group(1)).read_bytes()[:4], b"\x89PNG")
 

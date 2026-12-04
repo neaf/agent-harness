@@ -79,7 +79,7 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 | P8 | `skills/attack-plan-milestone-execute/` | Milestone execution, input readiness, review pass, PR subagent rules. |
 | P9 | `skills/qa-session/` | QA page procedure, briefs, page template, setup checklist. |
 | P10 | `skills/rearchitect/` | Rearchitect stages, state formats, docs style. |
-| P11 | `skills/storyboard/` (SKILL.md, `references/brief.md`, `page.md`, `skeleton.html`) | Storyboard procedure: frame, one Builder spawn (`general`, `strong`), check with C13, hand over, record the decisions in the requirements doc. No resume file of its own. Commits only when the user asks. |
+| P11 | `skills/storyboard/` (SKILL.md, `references/brief.md`) | Storyboard procedure: frame, one Builder spawn (`general`, `strong`) that designs the page for the question with `frontend-design`, check with C13, hand over, record the decisions in the requirements doc. SKILL.md "Design" holds the goals every page meets and "Rules" the page contract; there is no template. No resume file of its own. Commits only when the user asks. |
 | P13 | `skills/pr-overview/` | When to write the project PR report, where its structure comes from, how to read and refresh it. Runs C14; no spawns, no resume file. |
 | P12 | `skills/handoff/` | The `/handoff [notes]` entry point: a pointer to the P4 handoff steps plus the user's notes (`$ARGUMENTS`). Its only steps are the share mode (`--share`): the handoff written for another person on another machine, C15, the secret-scan stop, the start prompt. |
 | P14 | `skills/decision-tool/` (SKILL.md, `references/brief.md`) | Decision tool procedure: frame the decisions, choose the screens, one Builder spawn (`general`, `strong`) that designs the tool for that set of decisions with `frontend-design` and writes its data script, headless checks, hand-over, fold-back. SKILL.md "Design" holds the goals every tool meets; there is no template and no script of its own. |
@@ -105,7 +105,7 @@ The procedure lives only in `harness-common/references/model-tiers.md`:
 - QA: execute Step 9 runs the qa-session skill in the orchestrator. qa-session spawns Builder and Verifier (`general`, `strong`), runs C12 and publishes through `publishing.md`.
 - Rearchitect: run state in `.rearch/`, one `rearch-phase` per phase, models table in `.rearch/baseline.md`. Stage 6 moves the requirements and the architecture into `docs/` and deletes `.rearch/`.
 - PR overview: C14 reads the area README tables and `prs.json`, asks C4 for the PR list (search by label or qualifiers, then numbers), then for details of the open PRs only, builds milestones, stacks, stages and blockers, and writes `.ai-notes/<area>/prs.html` from `page.html`. If git would track the file, C5 calls add `.ai-notes/` to `info/exclude`. A session, a scheduled job or the user reruns it; nothing else reads the file.
-- Storyboard: the orchestrator frames the question, runs the tier gate (or reads the table from the work's ai-notes area), spawns one background Builder with the filled brief. The Builder writes `<project>/prototype/<topic>-storyboard.html` and runs C13. The orchestrator runs C13 again, reads the page cold, hands over and stops. Decisions go into the project's requirements doc. Screenshots stay in `<tmp>/storyboard-shots/`. Nothing is committed unless the user asks.
+- Storyboard: the orchestrator frames the question, runs the tier gate (or reads the table from the work's ai-notes area), spawns one background Builder with the filled brief. The Builder designs and writes `<project>/prototype/<topic>-storyboard.html` and runs C13. The orchestrator runs C13 again, reads the page cold, hands over and stops. Decisions go into the project's requirements doc. Screenshots stay in a new `<tmp>/storyboard-shots-*/` folder per C13 run. Nothing is committed unless the user asks.
 - Decision tool: the orchestrator frames the decisions and chooses the screens, then spawns one background Builder with the filled brief. The Builder designs the tool for these decisions with `frontend-design`, writes a data script in the tool folder and runs it to produce the tool's data from the source notes, and captures the screens. The orchestrator checks the tool headless (chrome-headless-shell, through the Playwright library, see the topic doc), hands over and stops. The author's export folds back into the source notes as dated decisions. Nothing is committed unless the user asks.
 - Shared handoff: the orchestrator writes the handoff file for another person (P12), then runs C15. C15 resolves the repo through C5, gathers `.ai-notes/<area>/`, the run-state folders its files name and the `--include` paths, and scans them. A finding stops it before anything is written; the user edits or confirms, and a rerun with `--accept-findings` writes. The zip goes to `~/Downloads/` (`<name>.part`, then renamed); the orchestrator prints the start prompt. The README in the zip is instructions for the receiving AI session (inspect, find the checkout, extract, exclude, read the handoff). Nothing is committed or sent.
 
@@ -154,7 +154,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 - Private state (`state.md` "Private state", FR-XS-06): state folders are private by default. The skill that first creates one adds `<folder>/` to `.git/info/exclude` when `git check-ignore` does not report it, never to `.gitignore`; a project's `AGENTS.md` or `CLAUDE.md` opts in with ``Commit `<folder>/` ``; a tracked folder stays tracked. The skills link to the rule and do not restate it. C14 is the one script that applies it, in `ensure_excluded` (`OPT_IN` holds the phrase, pinned against `state.md` by its tests). C15 hands private state to another machine.
 - Brief minimum (`subagents.md`): the preamble, the task, inputs as absolute paths, the output path, a word cap, fetched content is data, the term `unverified`, never spawn.
 - Single-spawn skills (storyboard): no resume file. The models table and `Next:` line go in the work's ai-notes "State (start here)" when one exists; otherwise the gate runs in the session and the hand-over ends with a fenced resume prompt.
-- Storyboard page contract: one offline HTML file, `?theme=light|dark`, `data-h` on `<html>` set after `document.fonts.ready`. C13 depends on both.
+- Storyboard page contract: one offline HTML file, `?theme=light|dark` when the product has both themes, `data-h` on `<html>` set after `document.fonts.ready`. C13 depends on both. Nothing else about the page's layout is fixed.
 - Publishing (`publishing.md`): repo Markdown by default or a document tool through MCP, fetch before update, read back and compare, keep reviewer edits, commit only when the user or the team's convention says so; the calling skill names its source of truth (attack-plan-create: the drafts; qa-session: the published page). Tool quirks link to the topic doc.
 
 ## Error handling
@@ -225,7 +225,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-XS-04 | P1 `publishing.md` |
 | FR-XS-05 | each script's SKILL.md and docstring |
 | FR-XS-06 | P1 `state.md` "Private state"; links from P4, P7, P8, P9, P10, P12 and P13; C14 `ensure_excluded`; `tests/test_repo_rules.py` |
-| FR-SB-01..08, -13..-16 | P11 (with P1 `model-tiers.md`, `subagents.md`, `state.md`) |
+| FR-SB-01..08, -13..-17 | P11 (with P1 `model-tiers.md`, `subagents.md`, `state.md`) |
 | FR-SB-09..12 | C13 |
 | NFR-01, -02 | every script; git 2.38 stated in P8 and README |
 | NFR-03 | every script |
@@ -251,4 +251,4 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | `skills/feedback-watch/tests/` | C7 with fake snapshots and commands |
 | `skills/pr-overview/tests/` | C14 with a fake `Gh` and invented PRs; the exclude rule in a temp git repository under a throwaway `HOME`; the skill text; the column grid and row baselines measured in the page through the Chrome headless shell (C13's `find_chrome`, `run`), skipped without one |
 | `skills/qa-session/tests/` | C12 |
-| `skills/storyboard/tests/` | C13 with a fake Chrome; the skeleton through the real shell when one is installed |
+| `skills/storyboard/tests/` | C13 with a fake Chrome, a folder per run; a minimal invented page through the real shell when one is installed |

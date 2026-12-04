@@ -117,7 +117,7 @@ class ModelNameTest(unittest.TestCase):
         scanned = {name.split("/")[1] for name in self.files if name.startswith("skills/") and name.count("/") >= 2}
         folders = {d.name for d in (REPO / "skills").iterdir() if d.is_dir()}
         self.assertEqual(sorted(folders - scanned), [])
-        self.assertIn("skills/storyboard/references/skeleton.html", self.files)
+        self.assertIn("skills/pr-overview/storyboard-states.html", self.files)
         self.assertIn("docs/requirements.md", self.files)
 
     def test_the_pattern_finds_names_and_ids(self):
