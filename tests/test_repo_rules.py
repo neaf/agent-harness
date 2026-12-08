@@ -165,6 +165,28 @@ class PrivateStateTest(unittest.TestCase):
                     self.assertNotIn("committed by default", (REPO / name).read_text().lower())
 
 
+class DocumentFormatTest(unittest.TestCase):
+    """FR-GLB-23: one global rule sets each document's format by its reader; no skill picks one of its own."""
+
+    SKILL_CHOICES = ("markdown by default", "markdown (default", "repo markdown", "markdown in the repository",
+                     "when the team works in notion", "or notion when its tools are connected")
+
+    def test_FR_GLB_23_the_global_rule_names_each_reader_and_notion_on_demand(self):
+        text = (REPO / "instructions" / "global.md").read_text()
+        for needed in ("A document for agents", "is markdown", "A document a person reads or reviews",
+                       "self-contained HTML page", "Notion only when the user asks for it for that document",
+                       "never chosen by a skill"):
+            self.assertIn(needed, text)
+
+    def test_FR_GLB_23_no_skill_picks_a_format_of_its_own(self):
+        for name in tracked_files():
+            if name.startswith("skills/") and name.endswith(".md"):
+                text = (REPO / name).read_text().lower()
+                for phrase in self.SKILL_CHOICES:
+                    with self.subTest(file=name, phrase=phrase):
+                        self.assertNotIn(phrase, text)
+
+
 class RepoRulesTest(unittest.TestCase):
     def test_bytecode_caches_are_ignored(self):
         for path in ("skills/feedback-watch/scripts/__pycache__/watch.cpython-39.pyc", "tests/stray.pyc"):

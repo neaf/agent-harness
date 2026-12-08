@@ -1,13 +1,16 @@
 ---
 name: qa-session
-description: Builds, reworks and checks the QA session page for a feature milestone: the script a team walks through live on a deployed test environment with seeded users and data, one person driving and the others watching. The page is a self-contained HTML page designed for that milestone with the frontend-design skill, or a Notion page when the team works in Notion; never markdown. Use when preparing, reworking, verifying or editing during a live session a QA script, walk-through or test-session page, or when a feature milestone needs a QA session before it merges.
+description: Builds, reworks and checks the QA session page for a feature milestone: the script a team walks through live on a deployed test environment with seeded users and data, one person driving and the others watching. People read the page, so by the global rule it is a self-contained HTML page designed for that milestone with the frontend-design skill, or a Notion page when the user asks for one. Use when preparing, reworking, verifying or editing during a live session a QA script, walk-through or test-session page, or when a feature milestone needs a QA session before it merges.
 ---
 
 # QA session
 
 Before a milestone merges, the team walks through it together on a test environment (review app or staging) with seeded users and data. One person drives; the others watch. The page is the script: the setup for the lead developer, the scenarios with their expected results, and a place for what the team finds. The driver reads it with the app open, so every step must work without help.
 
-The page is one self-contained HTML page, designed for that milestone with the `frontend-design` skill, or a Notion page when the team works in Notion. Never markdown. There is no template: "Page" below holds the goals every page meets.
+The skill maintains two kinds of documents, each in the format the global rule gives its reader:
+
+- **For people:** the page, read by the driver and the team. It is one self-contained HTML page designed for that milestone with the `frontend-design` skill, or a Notion page when the user asks for one for this session. There is no template: "Page" below holds the goals every page meets.
+- **For agents:** the session folder ("Session folder" below), in markdown, and the briefs.
 
 [writing-craft](../writing-craft/SKILL.md) is mandatory before drafting and before any review of the page. This skill adds what is specific to QA pages and the process around them. It does not repeat the craft rules.
 
@@ -23,7 +26,7 @@ The page is derived from sources, never from the conversation. Each input is nee
 4. **Environment:** URL, deployed build, feature switch (its UI label and how to set it), how each seeded user signs in. Required.
 5. **Personas and order.** Default: the most powerful persona first, then the new role, its edge cases, the roles that must see no change, and the feature switch off.
 6. **Open product decisions.** Each scenario whose result depends on one says so in its Context line. Default: none.
-7. **Publishing target** (optional): an HTML file, or a Notion page when the team works in Notion. Default: one HTML file at `docs/qa/<slug>/session.html` in the feature's repository. See "Publishing" below.
+7. **Where the page goes** (optional): a folder, by default `docs/qa/<slug>/` in the feature's repository, or a Notion parent when the user asks for a Notion page. The format follows the global rule. See "Publishing" below.
 
 ## Modes
 
@@ -117,8 +120,8 @@ It fails a scenario without an expected result or a persona email, an empty expe
 Follow [publishing.md](../harness-common/references/publishing.md). What is specific to this skill:
 
 - Source of truth: the published page. `sources.md` records the target, the page URL and its id, and "Tool notes" for tool quirks.
-- The target is an HTML file or a Notion page, never Markdown, whatever `publishing.md` gives as its default.
-- HTML: one file at the target path, links absolute to the test environment or to a place on the page. Ticks and findings are written into the same file during the session. Commit it as `publishing.md` says for a repository file.
+- The page is for people, so it is an HTML page, or a Notion page when the user asked for one; never a markdown file. `check_page.py` fails a markdown page.
+- HTML: one file, `session.html` in the target folder, links absolute to the test environment or to a place on the page. Ticks and findings are written into the same file during the session. Commit it as `publishing.md` says for a repository file.
 - Notion: the Builder writes the page's content in the format the Notion tools take, to `<work>/notion-page.txt`; the orchestrator creates the page from it as `publishing.md` "Notion" says. After each write, save the fetched content and run `check_page.py --notion` on it. The setup becomes a toggle, expected results to-do blocks. Facts and quirks: [Notion MCP](<../harness-common/topics/Notion MCP.md>).
 - A published page with ticks or findings is never overwritten from a fresh build: the Rework carry-over decides what moves.
 - No personal details on the page beyond the seeded emails.

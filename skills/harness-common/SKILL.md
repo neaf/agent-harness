@@ -30,7 +30,7 @@ One doc per external system. Each fact has a source: a code location, a test, a 
 | [subagents.md](references/subagents.md) | Two layers, the brief minimum, a fresh subagent per unit, word caps, the fallback when an agent is not installed |
 | [model-tiers.md](references/model-tiers.md) | The tiers, the `Spawns` table, the gate that picks a model per tier, how each host passes it per spawn |
 | [state.md](references/state.md) | The resume-file minimum: `Next` line, `Models for this run` table, private state, single-spawn skills |
-| [publishing.md](references/publishing.md) | One publishing procedure: Markdown or a document tool, read-back, reviewer edits, commits |
+| [publishing.md](references/publishing.md) | One publishing procedure: the format by the global rule (an HTML page for people, a document tool on request), read-back, reviewer edits, commits |
 
 ## Scripts
 
