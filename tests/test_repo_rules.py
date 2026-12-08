@@ -169,12 +169,12 @@ class DocumentFormatTest(unittest.TestCase):
     """FR-GLB-23: one global rule sets each document's format by its reader; no skill picks one of its own."""
 
     SKILL_CHOICES = ("markdown by default", "markdown (default", "repo markdown", "markdown in the repository",
-                     "when the team works in notion", "or notion when its tools are connected")
+                     "when the team works in", "a document tool by default")
 
-    def test_FR_GLB_23_the_global_rule_names_each_reader_and_notion_on_demand(self):
+    def test_FR_GLB_23_the_global_rule_names_each_reader_and_other_formats_on_demand(self):
         text = (REPO / "instructions" / "global.md").read_text()
         for needed in ("A document for agents", "is markdown", "A document a person reads or reviews",
-                       "self-contained HTML page", "Notion only when the user asks for it for that document",
+                       "self-contained HTML page", "Another format only when the user asks for one for that document",
                        "never chosen by a skill"):
             self.assertIn(needed, text)
 

@@ -8,7 +8,7 @@ The format follows the global rule for documents (`instructions/global.md`), nev
 
 - A document for agents (requirements, architecture, notes, briefs, run state, the drafts and plans agents build from) is markdown, kept where the skill keeps it. It is not published.
 - A document a person reads or reviews is a designed, self-contained HTML page ("HTML page" below).
-- A Notion page, or another document tool, only when the user asks for one for that document ("Document tool" below). Never by default.
+- Another format or a document tool only when the user asks for one for that document ("Document tool" below). Never by default.
 
 ## Source of truth
 
@@ -45,14 +45,6 @@ Only when the user asked for it for this document. Find its tools with the sessi
 3. Read back each page after each write. Compare with the source: headings and their numbering, checkbox count, table columns, the links between pages, and no tag showing as text. Report each difference in one line.
 4. Before every update, fetch the page again.
 5. Prefer small anchored edits over replacing the page. Never duplicate a page as a backup.
-
-### Notion
-
-Before writing, read [Notion MCP](<../topics/Notion MCP.md>): its quirks and their workarounds apply to every step here.
-
-- Creating pages: a private page with no parent, unless the user gave a parent URL. The other pages of a set are its children. `<table-of-contents />` for the table of contents, `<callout>` for callouts, `<table>` tags for tables, `<td color="blue_bg">` and the like for colored rows.
-- Updating: many small `update_content` edits, anchored on unique text, rather than one `replace_content`.
-- After each write: re-fetch and check as in step 3.
 
 ## Reviewer edits
 

@@ -2,11 +2,9 @@ import subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-from check_page import scan_html, scan_notion  # noqa: E402
+from check_page import scan_html  # noqa: E402
 
 SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "check_page.py"
-
-FIXTURE = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "markdown" / "fenced-headings.md"
 
 # One layout among many: the checker reads only the data-qa roles, never the layout.
 GOOD = """<!doctype html>
@@ -39,31 +37,11 @@ GOOD = """<!doctype html>
 </body></html>
 """
 
-NOTION = """# QA session: Example (2026-01-05)
-
-One walk-through, admin first, then member.
-
-<details>
-<summary>Setup for the lead developer</summary>
-\t- [ ] [qa.example.com](https://qa.example.com) runs build abc1234.
-</details>
+MARKDOWN = """# QA session: Example (2026-01-05)
 
 ## 1. The admin sees the reports
 
-As admin (`admin@example.com`):
-
-1. Open the menu.
-\t- [x] The menu shows Reports.
-2. Select **Reports**.
-\t- [ ] The Reports list shows 3 rows.
-
-## 2. The member sees less
-
-As member (`member@example.com`):
-
-- [ ] The menu hides Reports.
-
-## Findings
+- [ ] The menu shows Reports.
 """
 
 
@@ -161,53 +139,6 @@ class HtmlPageTest(unittest.TestCase):
         self.assertIn((line, "FAIL", "unfinished marker"), findings)
 
 
-class NotionPageTest(unittest.TestCase):
-    def scan(self, text, live=False):
-        findings, counts = scan_notion(text, live=live)
-        return rules(findings), counts
-
-    def test_good_page_has_no_fail_and_no_warn(self):
-        findings, counts = self.scan(NOTION)
-        self.assertEqual(findings, [])
-        self.assertEqual(counts, {"scenarios": 2, "expected": 4, "ticked": 1, "findings": 0})
-
-    def test_a_fetch_wrapper_is_read_through(self):
-        wrapped = ('<page url="https://www.notion.so/abc">\n<properties>\n{"title":["QA"]}\n</properties>\n'
-                   "<content>\n" + NOTION + "</content>\n</page>\n")
-        findings, counts = self.scan(wrapped)
-        self.assertEqual(findings, [])
-        self.assertEqual(counts["scenarios"], 2)
-
-    def test_FR_QA_09_every_scenario_has_an_expected_result_and_persona(self):
-        findings, _ = self.scan(NOTION.replace("- [ ] The menu hides Reports.\n", "")
-                                .replace("As member (`member@example.com`):\n", ""))
-        self.assertIn(("FAIL", "scenario without an expected result"), findings)
-        self.assertIn(("FAIL", "scenario names no persona"), findings)
-
-    def test_FR_QA_09_setup_and_findings_are_required(self):
-        findings, _ = self.scan(NOTION.replace("Setup for", "Notes for").replace("## Findings", "## Notes"))
-        self.assertIn(("FAIL", "no setup for the lead developer"), findings)
-        self.assertIn(("FAIL", "no place for findings"), findings)
-
-    def test_FR_QA_15_findings_start_empty_and_count_when_live(self):
-        text = NOTION + "\n- Scenario 1: the menu was empty.\n- Scenario 2: slow load.\n"
-        self.assertIn(("FAIL", "the findings place is not empty: it starts empty (use --live during a session)"),
-                      self.scan(text)[0])
-        findings, counts = self.scan(text, live=True)
-        self.assertEqual(findings, [])
-        self.assertEqual(counts["findings"], 2)
-
-    def test_FR_QA_09_links_and_placeholders(self):
-        findings, _ = self.scan(NOTION.replace("(https://qa.example.com)", "(seed.md)"))
-        self.assertIn(("FAIL", "link 'seed.md' is not an absolute URL: it breaks once the page is shared"), findings)
-        findings, _ = self.scan(NOTION.replace("The menu hides Reports.", "[Next fact.] for <user email>"))
-        self.assertEqual(sum("placeholder" in message for _, message in findings), 2)
-
-    def test_FR_XS_02_fenced_lines_are_not_headings_or_checks(self):
-        _, counts = self.scan(FIXTURE.read_text())
-        self.assertEqual(counts["expected"], 0)
-
-
 class MainTest(unittest.TestCase):
     def run_script(self, text, name, *args):
         with tempfile.TemporaryDirectory() as folder:
@@ -220,15 +151,16 @@ class MainTest(unittest.TestCase):
         done = self.run_script(GOOD, "session.html")
         self.assertEqual((done.returncode, done.stdout),
                          (0, "qa page: 2 scenarios, 3 expected results, 1 ticked, 0 findings, 0 FAIL, 0 WARN\n"))
-        done = self.run_script(NOTION + "- the menu was empty\n", "page.txt", "--notion", "-v")
+        entry = GOOD.replace("<ul></ul>", '<ul><li data-qa="finding">The menu was empty.</li></ul>')
+        done = self.run_script(entry, "session.html", "-v")
         self.assertEqual(done.returncode, 1)
         self.assertIn("FAIL page: the findings place is not empty", done.stdout)
-        self.assertEqual(self.run_script(NOTION + "- the menu was empty\n", "page.txt", "--notion", "--live").returncode, 0)
+        self.assertEqual(self.run_script(entry, "session.html", "--live").returncode, 0)
 
-    def test_FR_QA_16_a_markdown_page_fails(self):
-        done = self.run_script(NOTION, "session.md", "-v")
+    def test_FR_QA_16_a_page_that_is_not_html_fails(self):
+        done = self.run_script(MARKDOWN, "session.md", "-v")
         self.assertEqual(done.returncode, 1)
-        self.assertIn("FAIL page: a QA page is one HTML file (or a Notion page, with --notion), never markdown", done.stdout)
+        self.assertIn("FAIL page: a QA page is one HTML file", done.stdout)
 
 
 if __name__ == "__main__":
