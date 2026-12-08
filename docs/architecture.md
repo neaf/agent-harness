@@ -73,7 +73,7 @@ Document tools (Notion and others) are reached through the host's MCP tools by t
 | P2 | `instructions/global.md` | Global rules for both hosts, deduplicated, tool-neutral. |
 | P3 | `agents/*.md` | Six agent role bodies in the neutral format (`name`, `description`, `tier`, `tools`). No preamble copies. |
 | P4 | `skills/ai-notes/` | Notes convention on top of `state.md`, handoff to a new session. |
-| P5 | `skills/writing-craft/` | Rules for human-read text. Agent-to-agent text is exempt by name. |
+| P5 | `skills/writing-craft/` | Rules for human-read text: audience, purpose and message, what the reader needs, the form, the words, the cut list for decision pages, the cold read. Agent-to-agent text is exempt by name. |
 | P6 | `skills/feedback-watch/` | How to arm and read C7 on each host, and how to read a CI failure. |
 | P7 | `skills/attack-plan-create/` | Plan-writing procedure, briefs, templates, work-folder layout. |
 | P8 | `skills/attack-plan-milestone-execute/` | Milestone execution, input readiness, review pass, PR subagent rules. |
@@ -197,12 +197,12 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-AGT-06 | P1 `preamble.md`, C3 sandbox line |
 | FR-AGT-07 | P1 `model-tiers.md`, C3; `Spawns` tables in P7, P8, P9, P10, P11, P14 |
 | FR-AGT-08 | `tests/test_repo_rules.py` over every tracked or untracked, non-ignored file |
-| FR-GLB-01..12, -14..23 | P2 (installed by C1) |
+| FR-GLB-01..12, -14..24 | P2 (installed by C1) |
 | FR-DT-01..15 | P14 |
 | FR-NOTES-01..08 | P4 |
 | FR-NOTES-09 | P12 (steps in P4) |
 | FR-NOTES-10..12 | P12, C15 on C5 |
-| FR-WRIT-01..07 | P5; citations in P7, P8, P9, P11 |
+| FR-WRIT-01..15 | P5; citations in P7, P8, P9, P11 |
 | FR-APC-01..04, -06..-17, -20 | P7, C8, C9 |
 | FR-APC-05 | C8 on C6 |
 | FR-APC-14 | P1 `publishing.md`, P7 |
