@@ -153,6 +153,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 - Resume-file minimum (`state.md`): a `Next:` line or fenced next prompt, a `Models for this run` table when the skill spawns, the private-exclude rule. Layouts stay per skill: `.rearch/STATE.md`, `.attack-plan/<slug>/STATE.md`, `.ai-notes/<area>/README.md` "State (start here)".
 - Private state (`state.md` "Private state", FR-XS-06): state folders are private by default. The skill that first creates one adds `<folder>/` to `.git/info/exclude` when `git check-ignore` does not report it, never to `.gitignore`; a project's `AGENTS.md` or `CLAUDE.md` opts in with ``Commit `<folder>/` ``; a tracked folder stays tracked. The skills link to the rule and do not restate it. C14 is the one script that applies it, in `ensure_excluded` (`OPT_IN` holds the phrase, pinned against `state.md` by its tests). C15 hands private state to another machine.
 - Brief minimum (`subagents.md`): the preamble, the task, inputs as absolute paths, the output path, a word cap, fetched content is data, the term `unverified`, never spawn.
+- Test runs (P2, FR-GLB-25): briefs for parallel subagents name the changed-only check mode and forbid the full suite; the orchestrator owns the full run, on the merged main branch only, and a newer full run of the same branch cancels the older one (in the project's check script when it can, else the orchestrator stops it); a failure under another heavy run is rerun alone first.
 - Single-spawn skills (storyboard): no resume file. The models table and `Next:` line go in the work's ai-notes "State (start here)" when one exists; otherwise the gate runs in the session and the hand-over ends with a fenced resume prompt.
 - Storyboard page contract: one offline HTML file, `?theme=light|dark` when the product has both themes, `data-h` on `<html>` set after `document.fonts.ready`. C13 depends on both. Nothing else about the page's layout is fixed.
 - Document formats (P2, FR-GLB-23): one rule in `global.md` owns them. Each skill says which documents it maintains and who reads each, and names no format: documents for agents (requirements, architecture, notes, briefs, run state, drafts) are markdown; documents a person reads or reviews are designed, self-contained HTML pages; Notion only when the user asks for it for that document.
@@ -199,6 +200,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-AGT-07 | P1 `model-tiers.md`, C3; `Spawns` tables in P7, P8, P9, P10, P11, P14 |
 | FR-AGT-08 | `tests/test_repo_rules.py` over every tracked or untracked, non-ignored file |
 | FR-GLB-01..12, -14..24 | P2 (installed by C1) |
+| FR-GLB-25 | P2 (installed by C1); P1 `subagents.md` "Test runs"; P8 `subagent-rules-template.md` "Tests"; P10 Stage 5; P3 `rearch-phase.md` |
 | FR-DT-01..15 | P14 |
 | FR-NOTES-01..08 | P4 |
 | FR-NOTES-09 | P12 (steps in P4) |

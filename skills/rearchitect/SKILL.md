@@ -97,7 +97,7 @@ A component added to the run after Stage 2 (a new skill, module or service) gets
 
 ## Stage 5: Phase execution (one subagent per phase)
 
-Loop over the phases in `phases.md`, one at a time:
+Loop over the phases in `phases.md`, one at a time. Phases never run in parallel, so a phase subagent runs the full checks; while it runs, this session starts no other full run ([subagents.md](../harness-common/references/subagents.md) "Test runs").
 
 1. Tell the user the phase number, title and goal in 2 lines. Write the phase in flight and its base commit (`git rev-parse HEAD`) into STATE Progress.
 2. Spawn a new `rearch-phase`. Brief: phase number, this skill's directory, any user answers from a blocked attempt. Never reuse a previous phase's subagent.
