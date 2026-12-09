@@ -106,6 +106,13 @@ Code: `skills/oracle/SKILL.md`.
 - FR-ORC-03: The oracle answers short and tags each answer `code` (path:line), `assumption` (never "decided") or `unknown`; researches read-only as deeply as needed; asks the author in its own session when it lacks something; appends to `oracle-log.md` and `facts.md`.
 - FR-ORC-04: The skill holds the `oracle-prompt.md` template, so any area can get an oracle; the writer writes one from the area README when it is missing.
 
+2026-12-09, the user: "Maybe a session should track its session id? Maybe even in the AI docs, so one oracle can be reused across sessions, survive backend restarts and so on."
+
+- FR-ORC-05: The area's `sessions.md` is the single record of its oracle: the oracle writes its own line (date, host, session id, folder) with "what it did" beginning `Oracle, reached as "<name>".`; the last such line is the current oracle. A replaced oracle's line begins `Oracle (replaced <date> by <new id>),`, rewritten by the session that starts the replacement. The `oracle-prompt.md` template's first step writes the line; an older prompt gets that step added, and a live oracle without a line is asked once to add it.
+- FR-ORC-06: "Open oracle" reads the record before starting anything. Reachable (`ListAgents` lists its name or id): reuse it. Not reachable but its transcript kept: wake it, after checking that no live process holds it (`~/.claude/sessions/<pid>.json` with its `sessionId` and a running `pid`; then tell the user where it runs), through a host tool documented to resume by id, else tell the user the one action (`claude --resume <id>` in its folder). A fresh oracle starts only with no record, a lost transcript or the user's request, and then marks the old one replaced.
+- FR-ORC-07: The writer addresses the oracle by its recorded name. On a failed send it re-reads the record and `ListAgents` and takes FR-ORC-06's branch (reuse, wake or report), never retrying blindly or opening a second oracle. A question that could not go out stays in its placeholder marked `unsent` and is sent again once the oracle is back.
+- FR-ORC-08: Because the record lives in the notes, a new writer session, a new day or a host restart finds the same oracle; the skill says so.
+
 ## Writing (WRIT, skill writing-craft)
 
 Code: `skills/writing-craft/SKILL.md`.

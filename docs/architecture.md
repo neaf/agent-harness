@@ -83,7 +83,7 @@ A document tool the user asks for is reached through the host's MCP tools by the
 | P11 | `skills/storyboard/` (SKILL.md, `references/brief.md`) | Storyboard procedure: frame, one Builder spawn (`general`, `strong`) that designs the page for the question with `frontend-design`, check with C13, hand over, record the decisions in the requirements doc. SKILL.md "Design" holds the goals every page meets and "Rules" the page contract; there is no template. No resume file of its own. Commits only when the user asks. |
 | P13 | `skills/pr-overview/` | When to write the project PR report, where its structure comes from, how to read and refresh it. Runs C14; no spawns, no resume file. |
 | P12 | `skills/handoff/` | The `/handoff [notes]` entry point: a pointer to the P4 handoff steps plus the user's notes (`$ARGUMENTS`). Its only steps are the share mode (`--share`): the handoff written for another person on another machine, C15, the secret-scan stop, the start prompt. |
-| P15 | `skills/oracle/` | Two sessions on one P4 area: opening the oracle through the host's session tool, the writer's question loop over `SendMessage`, the oracle's answer rules and the `oracle-prompt.md` template. No spawns, no script. |
+| P15 | `skills/oracle/` | Two sessions on one P4 area: the oracle's record (its marked line in the area's `sessions.md`, the single source of its id and name), opening the oracle (reuse when reachable, wake by id when only its transcript is left, start through the host's session tool otherwise), the writer's question loop and failed-send path over `SendMessage`, the oracle's answer rules and the `oracle-prompt.md` template. No spawns, no script. |
 | P14 | `skills/decision-tool/` (SKILL.md, `references/brief.md`) | Decision tool procedure: frame the decisions, choose the screens, one Builder spawn (`general`, `strong`) that designs the tool for that set of decisions with `frontend-design` and writes its data script, headless checks, hand-over, fold-back. SKILL.md "Design" holds the goals every tool meets; there is no template and no script of its own. |
 
 ## Model tiers
@@ -210,6 +210,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-NOTES-09 | P12 (steps in P4) |
 | FR-NOTES-10..12 | P12, C15 on C5 |
 | FR-ORC-01..04 | P15 (notes in P4) |
+| FR-ORC-05..08 | P15 (record line in P4 `sessions.md`; facts in P1 `topics/Claude Code.md`) |
 | FR-WRIT-01..15 | P5; citations in P7, P8, P9, P11 |
 | FR-APC-01..04, -06..-17, -20 | P7, C8, C9 |
 | FR-APC-05 | C8 on C6 |
