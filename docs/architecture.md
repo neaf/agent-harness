@@ -50,7 +50,7 @@ A document tool the user asks for is reached through the host's MCP tools by the
 | # | Module | Responsibility |
 |---|---|---|
 | C1 | `install.py` | Read and validate agent sources, plan writes, links and prunes, confirm, apply with backup, keep a manifest. Planning is pure and separate from the apply step. Every run also plans the plugin's rendered agents in `build/agents/` (`plan_plugin`), which never ask: only items in a tool's config folder need confirmation. For Claude Code it plans the plugins the global rules depend on (`plan_claude_plugins`: `install` asks nothing, `enable` asks); for opencode it prints a `note` per such skill it cannot find (FR-INST-15). |
-| C2 | `skills/harness-common/scripts/claude_code.py` | Claude Code adapter: install paths, agent rendering (quoted `description`, `tools` without any spawn tool, no `model` line), and the `claude plugin` calls: `run` (HOME and working folder set to the home, stdin closed), `plugin_state` from `plugin list --json`, `install_plugin`. `PLUGINS` names each plugin and its marketplace source. |
+| C2 | `skills/harness-common/scripts/claude_code.py` | Claude Code adapter: install paths, agent rendering (quoted `description`, `tools` without any spawn tool, no `model` line), and the `claude plugin` calls: `run` (HOME and working folder set to the home, stdin closed), `plugin_state` from `plugin list --json`, `install_plugin`. `PLUGINS` names each plugin and its marketplace source. The session transcripts: `config_dir`, `transcripts` (id to path), `subagent_transcripts`, and `transcript_facts`, the one reader of the internal entry format (date, folder, title, whether a string occurs; never content). |
 | C3 | `skills/harness-common/scripts/opencode.py` | opencode adapter: install paths, agent rendering (`mode: subagent`, V2 `permissions` from `tools` with the `subagent` action denied, the `execute` sandbox line), `has_skill` over the global skill folders with `EXTERNAL_SKILLS` and their public source, model listing, and the per-run tier overrides (`apply-tiers`, `clear-tiers`). |
 | C4 | `skills/harness-common/scripts/github.py` | GitHub adapter over `gh`: one runner, `GhError`, one paginated GraphQL PR snapshot, one thread by id, reply to a thread, resolve a thread; the check rules (`latest_checks`, `checks`) shared by C7 and C14; the overview reads (PR search, PRs by number, details of open PRs in chunks that halve on a gateway timeout). |
 | C5 | `skills/harness-common/scripts/git.py` | git adapter: runner, `GitError` and `Conflict`, version gate, identity check, remote branch existence by `ls-remote`, fetch with explicit refspecs, merge-tree, commit-tree, ancestor test, plain push. |
@@ -64,6 +64,7 @@ A document tool the user asks for is reached through the host's MCP tools by the
 | C13 | `skills/storyboard/scripts/shoot.py` | Chrome headless shell adapter and screenshot CLI: find the shell (never a browser app), dump the DOM for `data-h`, shoot each theme. Pure parts (`find_chrome`, `page_url`, `shot_height`) apart from the subprocess calls. It stays in storyboard until a second skill needs a browser. |
 | C14 | `skills/pr-overview/scripts/overview.py` (+ `page.html`, the page template) | Pure parts: notes tables (through C6 headings), the grouping file, title prefixes, stage, blockers, stack links, the page. Then the run: collect through C4, render, write, add the private exclude through C5. Reads GitHub only. |
 | C15 | `skills/handoff/scripts/share.py` | The share-mode zip: collect the area, the run-state folders its files name and the `--include` paths (repo-relative, nothing outside the repo, symlinks skipped), scan them for secrets and stop on a finding, write the zip with `HANDOFF-README.md` through stdlib `zipfile`, build the start prompt. Repo root and name through C5. |
+| C16 | `skills/ai-notes/scripts/sessions.py` | The session finder: parse an area's `sessions.md`, map each Claude Code line to its transcript, find transcripts that mention `.ai-notes/<area>` and are not logged, match `?` lines on date and folder, append or fill on `--add`. Transcripts through C2, repo root through C5. Writes only `sessions.md`, only with `--add`. |
 
 ### Prompt
 
@@ -72,7 +73,7 @@ A document tool the user asks for is reached through the host's MCP tools by the
 | P1 | `skills/harness-common/` (SKILL.md, `references/`, `topics/`) | Shared conventions: `preamble.md` (agent and brief preamble), `subagents.md` (brief minimum, two layers, missing-agent fallback), `model-tiers.md` (tier gate and per-host spawn), `state.md` (resume-file minimum), `publishing.md` (one publishing procedure). `topics/`: one doc per external system. |
 | P2 | `instructions/global.md` | Global rules for both hosts, deduplicated, tool-neutral. |
 | P3 | `agents/*.md` | Six agent role bodies in the neutral format (`name`, `description`, `tier`, `tools`). No preamble copies. |
-| P4 | `skills/ai-notes/` | Notes convention on top of `state.md`, handoff to a new session. |
+| P4 | `skills/ai-notes/` | Notes convention on top of `state.md`, the per-area session log (`sessions.md`, how each host's session finds its id) and its analysis through C16 and batched `general` spawns, handoff to a new session. |
 | P5 | `skills/writing-craft/` | Rules for human-read text: audience, purpose and message, what the reader needs, the form, the words, the cut list for decision pages, the cold read. Agent-to-agent text is exempt by name. |
 | P6 | `skills/feedback-watch/` | How to arm and read C7 on each host, and how to read a CI failure. |
 | P7 | `skills/attack-plan-create/` | Plan-writing procedure, briefs, templates, work-folder layout. |
@@ -146,6 +147,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | opencode.py | `models`, `apply-tiers --state FILE [--general TIER] [--project DIR]`, `clear-tiers [--project DIR]` | model ids one per line, or one line per file written, skipped or removed; `opencode.py: <cause>` on stderr; `reload failed: <cause>. Restart opencode, then resume` on stdout | 0, 1 |
 | share.py | `--area A --handoff FILE [--include PATH]... [--repo DIR] [--date YYYY-MM-DD] [--out-dir DIR] [--accept-findings] [--prompt]` | `wrote\|replaced <zip>: <n> files from <folders>, <size> KB[, <k> findings accepted]`, then the start prompt with `--prompt`; on findings `<file>:<line>: <kind>` per finding and `STOPPED: ...`; `share.py: <cause>` on stderr | 0 written, 1 stopped on findings, 2 bad arguments |
 | overview.py | `--area DIR [--label L]... [--search Q] [--pr N]... [--repo OWNER/NAME] [--title T] [--out FILE] [-v]` | `wrote <file>: <n> PRs, <stage counts>; <k> need attention (<s> s)` with optional `; not found: ...` and `; added .ai-notes/ to .git/info/exclude`; `-v` adds `#N <prefix> <group> <stage> \| <blockers>`; `FAIL <cause>` | 0 written, 1 gh failed, 2 no area, no PR, bad `prs.json` or bad arguments |
+| sessions.py | `AREA [--repo DIR] [--find] [--add] [--no-titles] [-v] [--home DIR] [--claude-dir DIR]` | `<date>  <host>  <id>  <transcript, or no id, no transcript found, transcripts unverified for this host>` per session, then `<area>: <n> sessions, <t> with transcripts, <u> without id, <s> subagents (<log>)`; `-v` adds a title, folder and did line and `subagent <id> <path>`; `--find` adds `fill: line N -> <id>`, `not in log: <date> <id> <folder> <title> <path>` and `<k> sessions mention .ai-notes/<area> and are not in the log, <f> fill a missing id`; `--add` ends `added <k> lines, filled <f> ids in <log>`; `sessions.py: <cause>` on stderr | 0, 2 bad arguments |
 | shoot.py | `<page.html> [--out DIR] [--width 1440] [--height 6000] [--theme light\|dark\|both]` | one `path  WxH` line per screenshot, suffix ` (no data-h, used --height)` or ` (clipped from H)`; `FAIL <reason>` | 0, 1 |
 
 ### Prompt interfaces
@@ -203,6 +205,8 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-GLB-25 | P2 (installed by C1); P1 `subagents.md` "Test runs"; P8 `subagent-rules-template.md` "Tests"; P10 Stage 5; P3 `rearch-phase.md` |
 | FR-DT-01..15 | P14 |
 | FR-NOTES-01..08 | P4 |
+| FR-NOTES-13..15, -17 | P4 (P2 for the session line); facts in P1 `topics/Claude Code.md`, `topics/opencode.md` |
+| FR-NOTES-16 | C16 on C2 and C5, analysis spawns in P4 |
 | FR-NOTES-09 | P12 (steps in P4) |
 | FR-NOTES-10..12 | P12, C15 on C5 |
 | FR-ORC-01..04 | P15 (notes in P4) |
