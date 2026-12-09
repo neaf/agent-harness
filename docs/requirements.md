@@ -92,6 +92,15 @@ Code: `skills/ai-notes/SKILL.md`, `skills/harness-common/references/state.md`, `
 - FR-NOTES-11: Before zipping, `share.py` scans every file for things that look like secrets (tokens, keys, `.env` values and files, AWS keys) and, on a finding, prints file, line and kind (never the value), writes nothing and exits 1. The agent shows the list and waits for the user to edit or confirm; nothing is stripped silently. `--accept-findings` writes the files unchanged once the user confirms.
 - FR-NOTES-12: `share.py` prints one summary line (zip path, file count, folders, size); `--prompt` adds the colleague's start prompt, which the agent prints in a code block. It is short and zip-first: read the handoff zip at `~/Downloads/<zip>` and follow its `HANDOFF-README.md`, named with the repo. The colleague's AI decides where the files go (FR-NOTES-10).
 
+## Oracle (ORC, skill oracle)
+
+Code: `skills/oracle/SKILL.md`.
+
+- FR-ORC-01: "Open oracle" finds the area (named, else the only `.ai-notes/*/oracle-prompt.md`, else ask), reuses a live `Oracle: <area>` session or starts one from `oracle-prompt.md` through the host's `start_session` tool, else prints the prompt. The oracle runs in a mode that lets it append to the notes (auto mode).
+- FR-ORC-02: The writer reads only the area README and `writing-rules.md`, asks one question per `SendMessage` with its purpose, never waits (marked placeholder, filled on reply), and never asks through a subagent: a cross-session reply goes to the sending session.
+- FR-ORC-03: The oracle answers short and tags each answer `code` (path:line), `assumption` (never "decided") or `unknown`; researches read-only as deeply as needed; asks the author in its own session when it lacks something; appends to `oracle-log.md` and `facts.md`.
+- FR-ORC-04: The skill holds the `oracle-prompt.md` template, so any area can get an oracle; the writer writes one from the area README when it is missing.
+
 ## Writing (WRIT, skill writing-craft)
 
 Code: `skills/writing-craft/SKILL.md`.
