@@ -21,13 +21,13 @@ class Share(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.repo)], check=True)
         self.write(".ai-notes/README.md", "# Notes\n\n- checkout: the checkout redesign\n- billing: other area\n")
         self.write(".ai-notes/checkout/README.md",
-                   "# Checkout\n\n## State (start here)\n\nPlan in `.attack-plan/checkout-v2/STATE.md`.\n"
-                   "Template: `.attack-plan/<slug>/STATE.md`. Layout came from .rearch/STATE.md.\n")
+                   "# Checkout\n\n## State (start here)\n\nPlan in `.ai-notes/checkout-v2/STATE.md`.\n"
+                   "Template: `.ai-notes/<slug>/STATE.md`. Layout came from .ai-notes/rearch/STATE.md.\n")
         self.write(".ai-notes/checkout/handoff-share.md", "# Handoff\n\nRead `.ai-notes/checkout/README.md`.\n")
-        self.write(".attack-plan/checkout-v2/STATE.md", "Next: section 3.\n")
-        self.write(".attack-plan/checkout-v2/draft/01-product.md", "# Product\n")
-        self.write(".attack-plan/other-run/STATE.md", "Not this area.\n")
-        self.write(".rearch/STATE.md", "Phase 2.\n")
+        self.write(".ai-notes/checkout-v2/STATE.md", "Next: section 3.\n")
+        self.write(".ai-notes/checkout-v2/draft/01-product.md", "# Product\n")
+        self.write(".ai-notes/other-run/STATE.md", "Not this area.\n")
+        self.write(".ai-notes/rearch/STATE.md", "Phase 2.\n")
         self.write(".ai-notes/billing/README.md", "# Billing\n")
 
     def tearDown(self):
@@ -53,12 +53,12 @@ class Share(unittest.TestCase):
         with zipfile.ZipFile(self.zip_path()) as archive:
             names = sorted(archive.namelist())
             readme = archive.read("HANDOFF-README.md").decode()
-        self.assertEqual(names, [
+        self.assertEqual(names, sorted([
             ".ai-notes/checkout/README.md", ".ai-notes/checkout/handoff-share.md",
-            ".attack-plan/checkout-v2/STATE.md", ".attack-plan/checkout-v2/draft/01-product.md",
-            ".rearch/STATE.md", "HANDOFF-README.md"])
-        for line in ("- `.ai-notes/checkout/`: 2 files", "- `.attack-plan/checkout-v2/`: 2 files",
-                     "- `.rearch/`: 1 file"):
+            ".ai-notes/checkout-v2/STATE.md", ".ai-notes/checkout-v2/draft/01-product.md",
+            ".ai-notes/rearch/STATE.md", "HANDOFF-README.md"]))
+        for line in ("- `.ai-notes/checkout/`: 2 files", "- `.ai-notes/checkout-v2/`: 2 files",
+                     "- `.ai-notes/rearch/`: 1 file"):
             self.assertIn(line, readme)
         for part in ("with or without agent-harness", "Check what this session has and adapt",
                      "optional checks, not steps", "Installing agent-harness", "never a requirement",
@@ -66,12 +66,25 @@ class Share(unittest.TestCase):
                      "a `..` part or is a symlink", "Find the local checkout of `shop`",
                      "Never guess it.", "ask the user before replacing anything",
                      "Extract the zip into a new empty scratch folder",
-                     "`.ai-notes/`, `.attack-plan/`, `.rearch/`", "git rev-parse --git-path info/exclude",
+                     "unless they are already there: `.ai-notes/`.", "git rev-parse --git-path info/exclude",
                      "Read `.ai-notes/checkout/handoff-share.md` in the checkout and follow it."):
             self.assertIn(part, readme)
 
+    def test_FR_XS_07_run_state_in_the_old_layout_is_shared_until_moved(self):
+        self.write(".ai-notes/checkout/README.md", "Plan in `.attack-plan/checkout-v2/STATE.md`, layout in .rearch/.\n")
+        self.write(".attack-plan/checkout-v2/STATE.md", "Next: section 3.\n")
+        self.write(".rearch/STATE.md", "Phase 2.\n")
+        done = self.run_share()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        with zipfile.ZipFile(self.zip_path()) as archive:
+            names = sorted(archive.namelist())
+            readme = archive.read("HANDOFF-README.md").decode()
+        self.assertEqual(names, [".ai-notes/checkout/README.md", ".ai-notes/checkout/handoff-share.md",
+                                 ".attack-plan/checkout-v2/STATE.md", ".rearch/STATE.md", "HANDOFF-README.md"])
+        self.assertIn("`.ai-notes/`, `.attack-plan/`, `.rearch/`", readme)
+
     def test_FR_NOTES_10_paths_are_relative_to_the_repo_root(self):
-        self.write(".ai-notes/checkout/notes.md", "See .attack-plan/checkout-v2/ again.\n")
+        self.write(".ai-notes/checkout/notes.md", "See .ai-notes/checkout-v2/ again.\n")
         self.assertEqual(self.run_share("--include", str(self.repo / ".ai-notes/README.md")).returncode, 0)
         with zipfile.ZipFile(self.zip_path()) as archive:
             names = archive.namelist()
@@ -91,7 +104,7 @@ class Share(unittest.TestCase):
 
     def test_FR_NOTES_11_secret_scan_stops_and_writes_nothing(self):
         self.write(".ai-notes/checkout/findings.md", f"key {FAKE_AWS}\nok line\ntoken: {FAKE_GH}\n")
-        self.write(".attack-plan/checkout-v2/.env", "PAYMENT_API_KEY=abcdefgh12345678\n")
+        self.write(".ai-notes/checkout-v2/.env", "PAYMENT_API_KEY=abcdefgh12345678\n")
         done = self.run_share()
         self.assertEqual(done.returncode, 1)
         self.assertFalse(self.zip_path().exists())
@@ -99,8 +112,8 @@ class Share(unittest.TestCase):
         self.assertEqual(lines[:-1], [
             ".ai-notes/checkout/findings.md:1: AWS access key id",
             ".ai-notes/checkout/findings.md:3: GitHub token",
-            ".attack-plan/checkout-v2/.env: .env file",
-            ".attack-plan/checkout-v2/.env:1: .env value"])
+            ".ai-notes/checkout-v2/.env: .env file",
+            ".ai-notes/checkout-v2/.env:1: .env value"])
         self.assertTrue(lines[-1].startswith("STOPPED: 4 possible secrets"), lines[-1])
         for value in (FAKE_AWS, FAKE_GH, "abcdefgh12345678"):
             self.assertNotIn(value, done.stdout)
@@ -117,7 +130,7 @@ class Share(unittest.TestCase):
         done = self.run_share()
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.splitlines(), [
-            f"wrote {self.zip_path()}: 5 files from .ai-notes/checkout/, .attack-plan/checkout-v2/, .rearch/, "
+            f"wrote {self.zip_path()}: 5 files from .ai-notes/checkout/, .ai-notes/checkout-v2/, .ai-notes/rearch/, "
             f"{self.zip_path().stat().st_size // 1024 + 1} KB"])
         self.assertEqual(done.stderr, "")
         self.assertTrue(self.run_share().stdout.startswith("replaced "))
@@ -137,7 +150,7 @@ class Share(unittest.TestCase):
 
 class Pure(unittest.TestCase):
     def test_exclude_lines_are_one_per_top_folder(self):
-        self.assertEqual(share.exclude_lines([".ai-notes/a", ".attack-plan/x", ".attack-plan/y"]),
+        self.assertEqual(share.exclude_lines([".ai-notes/a", ".ai-notes/x", ".attack-plan/y"]),
                          [".ai-notes/", ".attack-plan/"])
 
     def test_shown_path_is_home_relative_only_under_home(self):

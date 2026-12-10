@@ -299,6 +299,17 @@ class CommandLineTest(unittest.TestCase):
                               env={"PYTHONDONTWRITEBYTECODE": "1"})
         self.assertEqual((done.returncode, done.stdout), (0, "no gates yet\n"), done.stderr)
 
+    def test_FR_XS_07_the_work_folder_works_at_the_new_and_the_old_place(self):
+        for place in (".ai-notes/billing", ".attack-plan/billing"):
+            with self.subTest(place=place):
+                folder = self.folder / place
+                (folder / "draft").mkdir(parents=True)
+                (folder / "draft" / "attack-plan.md").write_text(PLAN)
+                code, _, err = self.run_main("open", str(folder), "product", "glossary",
+                                             "--file", "draft/attack-plan.md", "--heading", "Glossary")
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.run_main("verify", str(folder))[:2], (0, "OK\n"))
+
 
 if __name__ == "__main__":
     unittest.main()

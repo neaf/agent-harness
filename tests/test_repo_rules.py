@@ -16,7 +16,7 @@ MODEL_NAME = re.compile(
     re.IGNORECASE,
 )
 # Run state records the model mapping the user confirmed (FR-AGT-07), so it is not scanned.
-RUN_STATE = (".rearch/", ".attack-plan/", ".ai-notes/")
+RUN_STATE = (".ai-notes/",)
 
 
 def tracked_files():
@@ -145,7 +145,7 @@ class PrivateStateTest(unittest.TestCase):
     def test_FR_XS_06_state_md_names_the_first_write_the_opt_in_and_the_tracked_case(self):
         rule = section(STATE_MD.read_text(), "Private state")
         for needed in ("private by default", "git check-ignore -q", "git rev-parse --git-path info/exclude",
-                       "Never edit `.gitignore` or the global gitignore", "``Commit `<folder>/` ``",
+                       "Never edit `.gitignore` or the global gitignore", "`.ai-notes/<area>/`",
                        "``Commit `.ai-notes/` ``", "`AGENTS.md` or `CLAUDE.md`", "git ls-files",
                        "untrack nothing", "Say so once in the reply", "/handoff --share"):
             self.assertIn(needed, rule)
