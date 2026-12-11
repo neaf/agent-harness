@@ -76,7 +76,7 @@ A document tool the user asks for is reached through the host's MCP tools by the
 | P2 | `instructions/global.md` | Global rules for both hosts, deduplicated, tool-neutral. |
 | P3 | `agents/*.md` | Six agent role bodies in the neutral format (`name`, `description`, `tier`, `tools`). No preamble copies. |
 | P4 | `skills/ai-notes/` | Notes convention on top of `state.md`, the per-area session log (`sessions.md`, how each host's session finds its id) and its analysis through C16 and batched `general` spawns, handoff to a new session. |
-| P5 | `skills/writing-craft/` | Rules for human-read text: audience, purpose and message, what the reader needs, the form, the words, the plain-English (STE) trial rules, the cut list for decision pages, the cold read. Agent-to-agent text is exempt by name. |
+| P5 | `skills/writing-craft/` | Rules for human-read text: audience, purpose and message, what the reader needs, the form, the words, the plain-English (STE) trial rules, the no-shorthand rule, the cut list for decision pages, the cold read. Agent-to-agent text is exempt by name. |
 | P6 | `skills/feedback-watch/` | How to arm and read C7 on each host, and how to read a CI failure. |
 | P7 | `skills/attack-plan-create/` | Plan-writing procedure, briefs, templates, work-folder layout. |
 | P8 | `skills/attack-plan-milestone-execute/` | Milestone execution, input readiness, review pass, PR subagent rules. |
@@ -214,7 +214,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-NOTES-10..12 | P12, C15 on C5 |
 | FR-ORC-01..04 | P15 (notes in P4) |
 | FR-ORC-05..08 | P15 (record line in P4 `sessions.md`; facts in P1 `topics/Claude Code.md`) |
-| FR-WRIT-01..16 | P5 (FR-WRIT-16 also in P2 via FR-GLB-10); citations in P7, P8, P9, P11 |
+| FR-WRIT-01..17 | P5 (FR-WRIT-16 and -17 also in P2 via FR-GLB-10); citations in P7, P8, P9, P11 |
 | FR-APC-01..04, -06..-17, -20 | P7, C8, C9 |
 | FR-APC-05 | C8 on C6 |
 | FR-APC-14 | P1 `publishing.md`, P7 |

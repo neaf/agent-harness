@@ -63,6 +63,13 @@ Put a condition before its action: "If the test fails, run X", not "Run X if the
 - Write full sentences. Do not drop articles or verbs to save words. A fixed format that a skill sets, such as a one-line verdict or a checklist, overrides this rule.
 - Do not stack more than three nouns in a row. "The export job retry limit" becomes "the retry limit of the export job".
 
+### No shorthand references
+
+The writer holds thousands of facts from the session; the reader holds none of them. A "the …" shorthand that only the writer knows ("the shared helper", "the read API", "the old sync", "the guard") leaves the reader to guess. Write the concrete name and what it does, unless the same paragraph just introduced it. This applies to every text a person reads, replies, short texts and titles included. A brief for a subagent that writes such text gives the full names, so the subagent can follow the rule.
+
+- Not "Add the shared closing-date helper", but "Add one method that finds a customer's fiscal-year closing date through PCFs (it replaces `Thirdparty#related_company_closing_date`, which reads FCCs)".
+- Use the name the team uses, not a paraphrase: "FCCs" and "PCFs", not "the old link table" and "the new link table".
+
 ## 4. Facts
 
 - Verify every statement about the product, code or data before writing it, controls, paths and labels included. A wrong instruction costs more than a missing one: a check for a button that does not exist wastes a session and erodes trust in the rest.
