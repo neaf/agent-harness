@@ -65,9 +65,9 @@ Put a condition before its action: "If the test fails, run X", not "Run X if the
 
 ### No shorthand references
 
-The writer holds thousands of facts from the session; the reader holds none of them. A "the …" shorthand that only the writer knows ("the shared helper", "the read API", "the old sync", "the guard") leaves the reader to guess. Write the concrete name and what it does, unless the same paragraph just introduced it. This applies to every text a person reads, replies, short texts and titles included. A brief for a subagent that writes such text gives the full names, so the subagent can follow the rule.
+Write for the real audience, who know the project's general context: its main terms, flags and main services. Do not explain those. But shorthand only the writer knows (a thing named for the first time, a term coined during the work) leaves the reader to guess: name it plainly by what it does, unless the same paragraph just introduced it. In text people read, never use code names (classes, methods, jobs, files, flag identifiers, table names): use the words the team uses. A brief for a subagent that writes such text gives these names, so the subagent can follow the rule.
 
-- Not "Add the shared closing-date helper", but "Add one method that finds a customer's fiscal-year closing date through PCFs (it replaces `Thirdparty#related_company_closing_date`, which reads FCCs)".
+- Not "Add the shared closing-date helper" (coined shorthand) and not "Add `ClosingDates::ForCustomer` replacing `Thirdparty#related_company_closing_date`" (code names), but "Add one method that finds a customer's closing date through PCFs".
 - Use the name the team uses, not a paraphrase: "FCCs" and "PCFs", not "the old link table" and "the new link table".
 
 ## 4. Facts
