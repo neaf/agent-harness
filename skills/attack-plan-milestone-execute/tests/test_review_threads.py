@@ -274,6 +274,13 @@ class SkillTextTest(unittest.TestCase):
         self.assertIn("--until bots", self.texts()["SKILL.md"])
         self.assertIn("BOTS DONE", self.texts()["SKILL.md"])
 
+    def test_FR_APE_16_qa_and_release_run_per_release_unit(self):
+        skill = self.texts()["SKILL.md"]
+        step9 = skill[skill.index("### Step 9"):skill.index("### Step 10")]
+        self.assertIn("one release unit at a time", step9)
+        self.assertIn("the user merges the release PR", step9)
+        self.assertIn("references/executable-plan.md", skill)
+
     def test_FR_APE_15_bot_replies_are_posted_by_the_script(self):
         texts = self.texts()
         self.assertIn("review_threads.py reply", texts["SKILL.md"])

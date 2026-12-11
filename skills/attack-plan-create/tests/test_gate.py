@@ -31,6 +31,25 @@ class GateTest(unittest.TestCase):
         self.gate.grilled(gate_id, 1, 0)
         self.gate.approve(gate_id, "Author")
 
+    def test_FR_APC_21_intake_gates_on_the_invariants_or_the_older_hard_constraints_heading(self):
+        for heading in ("Invariants", "Hard constraints"):
+            state = self.folder / "STATE.md"
+            state.write_text(f"# Plan\n\n## {heading}\n- None.\n\n## Scope\nWho.\n")
+            gate = Gate(self.folder)
+            gate.open("intake", "intake", [("STATE.md", heading)])
+            gate.grilled("intake", 1, 0)
+            gate.approve("intake", "Author")
+            self.assertFalse([p for p in gate.problems() if p.startswith("intake")], heading)
+            state.write_text(f"# Plan\n\n## {heading}\n- No schema change.\n\n## Scope\nWho.\n")
+            self.assertIn("intake changed after its approval: reopen it", Gate(self.folder).problems(), heading)
+            (self.folder / "gates.json").unlink()
+
+    def test_FR_APC_22_frictions_opens_in_the_milestones_stage_once_the_technical_stage_passed(self):
+        self.pass_gate("overview", "technical")
+        self.assertEqual(self.gate.open("milestones", "frictions"), "opened frictions (milestones)")
+        with self.assertRaisesRegex(Refused, "skip them first: frictions"):
+            self.gate.open("milestones", "milestones")
+
     def test_refuses_an_unknown_stage(self):
         with self.assertRaisesRegex(Refused, "unknown stage design"):
             self.gate.open("design", "overview")
