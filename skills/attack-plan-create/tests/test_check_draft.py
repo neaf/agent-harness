@@ -224,6 +224,31 @@ class TasksTest(unittest.TestCase):
         self.assertEqual(listed, [h for h, _ in TASK_HEADINGS])
 
 
+class SkillTextTest(unittest.TestCase):
+    def read(self, *parts):
+        return (SKILL.joinpath(*parts)).read_text()
+
+    def test_FR_APC_21_intake_records_invariants_with_no_default_constraint(self):
+        skill, state = self.read("SKILL.md"), self.read("references", "state.md")
+        intake = re.search(r"## Stage 0.*?\n## Stage 1", skill, re.DOTALL).group(0)
+        self.assertIn("**Invariants:**", intake)
+        self.assertIn("Default: none.", intake)
+        self.assertNotIn('Default: "no change to shared framework code', intake)
+        self.assertIn("## Invariants\n", state)
+        self.assertIn("## Hard constraints", state)
+
+    def test_FR_APC_22_the_frictions_pass_opens_stage_5(self):
+        stage5 = re.search(r"## Stage 5.*?\n## Stage 6", self.read("SKILL.md"), re.DOTALL).group(0)
+        self.assertIn("1. `frictions`", stage5)
+        self.assertIn("## Friction finder", self.read("references", "briefs.md"))
+        self.assertIn("**Frictions:**", self.read("references", "document-template.md"))
+
+    def test_FR_APC_23_release_units_are_sized_by_one_qa_session(self):
+        units = re.search(r"## Release units\n(.*?)\n## ", self.read("references", "executable-plan.md"), re.DOTALL).group(1)
+        for phrase in ("about one hour", "3 to 5 personas", "8 or 9 scenarios", "30 to 40 checks", "Fold mechanical work"):
+            self.assertIn(phrase, units)
+
+
 class CommandLineTest(unittest.TestCase):
     def run_main(self, *args):
         with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:

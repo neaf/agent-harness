@@ -106,8 +106,10 @@ The procedure lives only in `harness-common/references/model-tiers.md`:
 - Plugin, in the same run as Install: `agents/*.md` and `preamble.md` -> C1 validates and checks the `agents` list of `.claude-plugin/plugin.json` -> C2 renders -> `build/agents/` (gitignored), planned before the host items and applied without asking. A person runs one command; no separate plugin step exists (2026-12-03). A host app that bundles a copy runs `install.py --claude 0 --opencode 0` in it, which renders only `build/agents/`. A host loads the checkout root as a plugin: skills straight from `skills/`, agents from `build/agents/`. One source: the rendered files are generated, and the manifest's list is checked against `agents/` by C1 and by a repo test (FR-PLG-03).
 - Run folders: at each start attack-plan-create, execute and rearchitect run C17, which prints the folder under `.ai-notes/` (or moves a run from the old roots first, or keeps it there for a session while another live session uses it). The skill and its scripts (C8, C9, C15) work in the folder it names (FR-XS-07).
 - Plan to code: attack-plan-create writes drafts under `.ai-notes/<slug>/draft/`. Task blocks follow the schema in `references/executable-plan.md`, checked by `check_draft.py --tasks`. Execute gates its input on `gate.py status` when `gates.json` exists, else grades by hand, then runs `check_draft.py --tasks --milestone <n>`. Each block's "Context for an outside reviewer" opens its PR description.
+- Design first, frictions later: STATE holds only the author's invariants (or the older "Hard constraints" heading, which the `intake` gate keeps hashing); the Designer and the technical sections aim for the best solution; the `frictions` section opens Stage 5 and either accepts each friction into the milestones or reopens a technical section through C8 (FR-APC-21, -22). C8 and C9 read no STATE heading, so no script changed.
+- Release units: create groups each milestone's PRs into units sized by one QA session (`executable-plan.md` "Release units", FR-APC-23). Execute builds each unit's PRs one by one, then one C10 integration branch, one release PR and one qa-session page per unit (FR-APE-16, FR-QA-17).
 - CI and review: after a push the orchestrator arms feedback-watch (C7) with `--until bots`. C7 polls C4 snapshots and prints change lines. In the review pass, `review_threads.py list` feeds the FIX/REPLY table. A pushed FIX on a bot thread is closed with `review_threads.py resolve`; a bot thread decided REPLY gets its text posted and the thread resolved with `review_threads.py reply`. Human threads go to the user, with the fix commit or the reply text (FR-APE-15).
-- QA: execute Step 9 runs the qa-session skill in the orchestrator. qa-session spawns Builder and Verifier (`general`, `strong`), runs C12 and publishes the HTML file through `publishing.md`.
+- QA: execute Step 9 runs the qa-session skill in the orchestrator, once per release unit. qa-session spawns Builder and Verifier (`general`, `strong`), runs C12 and publishes the HTML file through `publishing.md`.
 - Rearchitect: run state in `.ai-notes/rearch/`, one `rearch-phase` per phase, models table in `.ai-notes/rearch/baseline.md`. The Stage 4 gate shows the user `.ai-notes/rearch/review/architecture.html`, built by the orchestrator from the markdown `architecture.md` and `phases.md`, which stay the source the phases execute. Stage 6 moves the requirements and the architecture into `docs/` and deletes `.ai-notes/rearch/`.
 - PR overview: C14 reads the area README tables and `prs.json`, asks C4 for the PR list (search by label or qualifiers, then numbers), then for details of the open PRs only, builds milestones, stacks, stages and blockers, and writes `.ai-notes/<area>/prs.html` from `page.html`. If git would track the file, C5 calls add `.ai-notes/` to `info/exclude`. A session, a scheduled job or the user reruns it; nothing else reads the file.
 - Storyboard: the orchestrator frames the question, runs the tier gate (or reads the table from the work's ai-notes area), spawns one background Builder with the filled brief. The Builder designs and writes `<project>/prototype/<topic>-storyboard.html` and runs C13. The orchestrator runs C13 again, reads the page cold, hands over and stops. Decisions go into the project's requirements doc. Screenshots stay in a new `<tmp>/storyboard-shots-*/` folder per C13 run. Nothing is committed unless the user asks.
@@ -215,10 +217,10 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-ORC-01..04 | P15 (notes in P4) |
 | FR-ORC-05..08 | P15 (record line in P4 `sessions.md`; facts in P1 `topics/Claude Code.md`) |
 | FR-WRIT-01..16 | P5 (FR-WRIT-16 also in P2 via FR-GLB-10); citations in P7, P8, P9, P11 |
-| FR-APC-01..04, -06..-17, -20 | P7, C8, C9 |
+| FR-APC-01..04, -06..-17, -20..-23 | P7, C8, C9 |
 | FR-APC-05 | C8 on C6 |
 | FR-APC-14 | P1 `publishing.md`, P7 |
-| FR-APE-01..07, -10..-14 | P8 |
+| FR-APE-01..07, -10..-14, -16 | P8 |
 | FR-APE-08 | C10 on C5 |
 | FR-APE-09, -15 | P8 review pass, C11 on C4 |
 | FR-FW-01..13 | C7 on C4 |
@@ -228,7 +230,7 @@ Every script runs as `/usr/bin/python3 -I <path>`. The owning `SKILL.md` documen
 | FR-PRO-12 | C14 `page.html` (the shared grid); measured with C13's shell finder |
 | FR-PRO-13 | C14 `category`, `render_row`; design history in `skills/pr-overview/storyboard-states.html` |
 | FR-PRO-10 | P13 |
-| FR-QA-01..08, -10..-16 | P9 |
+| FR-QA-01..08, -10..-17 | P9 |
 | FR-QA-09 | C12 on C6 |
 | FR-RA-01..14 | P10, P3 rearch agents |
 | FR-XS-01 | P1 `preamble.md`, `subagents.md`; every brief |
