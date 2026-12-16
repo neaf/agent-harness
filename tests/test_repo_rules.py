@@ -139,6 +139,46 @@ def section(text, heading):
     return text.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0]
 
 
+class WayOfWorkingTest(unittest.TestCase):
+    """FR-GLB-26: the way-of-working skills, named in the global section and loaded by the start hook;
+    FR-NOTES-19: every other skill that keeps run state or notes names `ai-notes` at its start."""
+
+    LINE = "Load the `ai-notes` skill: this run's notes live in `.ai-notes/<area>/`, and this session logs itself there."
+    STATE = re.compile(r"sessions\.md|STATE\.md|run_state")
+
+    def way_skills(self):
+        import way_of_working  # on sys.path through install.py
+        return [Path(rel).parts[1] for rel, _, _ in way_of_working.SOURCES if rel.startswith("skills/")]
+
+    def test_FR_GLB_26_every_way_of_working_skill_is_named_in_the_global_section(self):
+        text = section((REPO / "instructions" / "global.md").read_text(), "How every session works")
+        for name in self.way_skills():
+            if name == "harness-common":
+                self.assertIn("`harness-common` skill's `references/subagents.md`", text)
+            else:
+                self.assertIn(f"`{name}`", text, name)
+
+    def test_FR_GLB_26_the_parts_render_under_the_hook_output_cap(self):
+        import way_of_working
+        parts = way_of_working.render(REPO)
+        self.assertGreater(len(parts), 1)
+        self.assertTrue(all(len(p) < 10_000 for p in parts), [len(p) for p in parts])
+        whole = "\n".join(parts)
+        for rel, _, keep in way_of_working.SOURCES:
+            if keep is None:  # a whole file: its last section is there, so nothing was cut off
+                last = way_of_working.split((REPO / rel).read_text())[1][-1][1]
+                self.assertIn(last, whole, rel)
+
+    def test_FR_NOTES_19_every_skill_that_keeps_state_names_ai_notes_at_its_start(self):
+        way = set(self.way_skills())
+        for folder in sorted(d for d in (REPO / "skills").iterdir() if d.is_dir()):
+            text = (folder / "SKILL.md").read_text()
+            if folder.name in way or not self.STATE.search(text):
+                continue
+            with self.subTest(skill=folder.name):
+                self.assertTrue(self.LINE in text, f"{folder.name}/SKILL.md lacks: {self.LINE}")
+
+
 class PrivateStateTest(unittest.TestCase):
     """FR-XS-06: state.md "Private state" owns the rule, and each skill that writes state links to it."""
 

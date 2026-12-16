@@ -7,18 +7,21 @@ lists what this script owns, so a later run removes what is no longer planned.
 Every run also renders the Claude Code agents into build/agents/ of this checkout, the files
 .claude-plugin/plugin.json names, so the checkout loads as one plugin (FR-PLG-03).
 For Claude Code it also installs or enables the plugins the global rules depend on, such as
-frontend-design; for opencode it prints one line on how to add a missing one (FR-INST-15).
+frontend-design; for opencode it prints one line on how to add a missing one (FR-INST-15). For Claude Code
+it also writes the way-of-working parts into ~/.claude/agent-harness/way-of-working/ (FR-GLB-26) and
+merges the hooks into ~/.claude/settings.json, keeping the user's: the SessionStart hook that prints those
+parts, and the ai-notes session log hook (FR-NOTES-18).
 Usage: install.py [--check] [--claude 0|1] [--opencode 0|1] [--yes]
 Exit: 0 done or clean, 1 drift (--check), 2 needs --yes without a terminal, 3 declined, 4 invalid source,
 5 a plugin install failed (the files were applied).
 """
-import argparse, json, os, shutil, sys, time
+import argparse, json, os, shlex, shutil, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 # -I leaves the script folder out of sys.path (topics/macOS Python.md).
 sys.path.insert(0, str(ROOT / "skills" / "harness-common" / "scripts"))
-import claude_code, opencode  # noqa: E402
+import claude_code, opencode, way_of_working  # noqa: E402
 
 TIERS = ("fast", "default", "strong")
 AGENT_KEYS = ("name", "description", "tier", "tools")
@@ -211,7 +214,7 @@ def plan_host(p, items, stamp):
             continue
         if dest.is_symlink() and points_into(dest, roots):
             stale.append(dest)
-        elif dest.is_file() and not dest.is_symlink() and dest.parent == p["agents"]:
+        elif dest.is_file() and not dest.is_symlink() and dest.parent in (p["agents"], base / WAY_OF_WORKING):
             stale.append(dest)
     if p["skills"].is_dir():
         for dest in sorted(p["skills"].iterdir()):
@@ -248,6 +251,74 @@ def plan_claude_plugins(home):
     return plan, skipped
 
 
+HOOK_SCRIPT = Path("ai-notes") / "scripts" / "sessions.py"
+
+
+WAY_OF_WORKING = Path("agent-harness") / "way-of-working"  # under ~/.claude, owned by this script
+
+
+def is_session_log_hook(command):
+    """Whether a hook command is the harness's session log hook, wherever its checkout or home was."""
+    return f"/{HOOK_SCRIPT.as_posix()}" in command and "--hook" in command
+
+
+def is_harness_hook(command):
+    """The session log hook, or one that prints a way-of-working part."""
+    return is_session_log_hook(command) or f"/{WAY_OF_WORKING.as_posix()}/" in command
+
+
+def way_of_working_items(p):
+    """{destination: ("write", part)} for Claude Code: the way-of-working parts (FR-GLB-26).
+
+    A checkout without the source files (a test's minimal one) gets none. InvalidSource when a source
+    heading is missing or a section is too long for one part.
+    """
+    if not all((ROOT / rel).is_file() for rel, _, _ in way_of_working.SOURCES):
+        return {}
+    try:
+        parts = way_of_working.render(ROOT)
+    except way_of_working.Missing as e:
+        raise InvalidSource(f"way of working: {e}") from None
+    folder = p["base"] / WAY_OF_WORKING
+    return {folder / f"part-{i}.md": ("write", text) for i, text in enumerate(parts, 1)}
+
+
+def plan_claude_hooks(p, skills, parts, home):
+    """(plan entries, skip lines) that merge the harness's hooks into ~/.claude/settings.json.
+
+    The session log hook runs the linked skill's `sessions.py --hook` on SessionEnd and PreCompact
+    (FR-NOTES-18). The way-of-working hook prints each installed part on SessionStart (FR-GLB-26). The
+    user's own hooks and keys stay; only handlers `is_harness_hook` names are replaced. A settings file
+    that is not a JSON object is left alone with one skip line.
+    """
+    wanted = {}
+    if any(d.name == HOOK_SCRIPT.parts[0] for d in skills):
+        log = claude_code.handler(f"/usr/bin/python3 -I {shlex.quote(str(p['skills'] / HOOK_SCRIPT))} --hook",
+                                  claude_code.LOG_TIMEOUT)
+        wanted.update({event: (None, [log]) for event in claude_code.LOG_EVENTS})
+    if parts:
+        wanted[claude_code.START_EVENT] = (claude_code.START_MATCHER, [
+            claude_code.handler(f"/bin/cat {shlex.quote(str(part))} 2>/dev/null || true", claude_code.START_TIMEOUT)
+            for part in parts])
+    if not wanted:
+        return [], []
+    path = claude_code.settings_path(home)
+    try:
+        text = path.read_text() if path.exists() else "\n"
+        settings = json.loads(text) if text.strip() else {}
+        if not isinstance(settings, dict):
+            raise ValueError("not a JSON object")
+        merged = claude_code.merge_hooks(settings, wanted, is_harness_hook)
+    except (OSError, ValueError) as e:
+        return [], [f"skip    claude hooks: {path}: {e}"]
+    if merged is None:
+        return [], []
+    verb = "merge" if path.exists() else "create"
+    # Claude Code's own layout: two-space indent; the final newline kept as the file had it.
+    content = json.dumps(merged, indent=2) + ("\n" if text.endswith("\n") else "")
+    return [(verb, path, "settings", (content, tuple(wanted)))], []
+
+
 def opencode_skill_notes(home):
     """One line per skill the global rules name that opencode cannot find, with where to copy it from."""
     skills = opencode.paths(home)["skills"]
@@ -266,6 +337,12 @@ def apply(entry, home):
         shutil.move(str(dest), str(payload))
     elif kind == "remove":
         dest.unlink()
+    elif kind == "settings":
+        # The user's settings file: written through a symlink (a dotfiles link stays), atomically.
+        target = dest.resolve()
+        tmp = target.with_name(f".{target.name}.agent-harness-tmp")
+        tmp.write_text(payload[0])
+        os.replace(tmp, target)
     elif kind == "write":
         tmp = dest.with_name(f".{dest.name}.agent-harness-tmp")
         tmp.write_text(payload)
@@ -278,7 +355,10 @@ def apply(entry, home):
 
 def describe(entry):
     verb, dest, kind, payload = entry
-    return f"{verb:8}{dest}" + (f" -> {payload}" if kind in ("link", "backup") else "")
+    tail = f" -> {payload}" if kind in ("link", "backup") else ""
+    if kind == "settings":
+        tail = f" (hooks on {', '.join(payload[1])})"
+    return f"{verb:8}{dest}{tail}"
 
 
 def main(argv=None, home=None):
@@ -292,6 +372,7 @@ def main(argv=None, home=None):
     try:
         agents, instructions, preamble, skills = sources()
         plugin_plan = plan_plugin(agents, preamble)
+        way = way_of_working_items(claude_code.paths(home))
     except InvalidSource as e:
         for line in str(e).splitlines():
             print(f"install.py: {line}", file=sys.stderr)
@@ -302,10 +383,16 @@ def main(argv=None, home=None):
         p = adapter.paths(home)
         use = flag if flag is not None else int(p["base"].exists() or bool(shutil.which(adapter.BINARY)))
         if use:
-            host_plan += plan_host(p, desired(p, adapter, agents, instructions, preamble, skills), stamp)
+            items = desired(p, adapter, agents, instructions, preamble, skills)
+            if adapter is claude_code:
+                items.update(way)
+            host_plan += plan_host(p, items, stamp)
             if adapter is claude_code:
                 plugins, skipped = plan_claude_plugins(home)
                 host_plan += plugins
+                notes += skipped
+                hooks, skipped = plan_claude_hooks(p, skills, list(way), home)
+                host_plan += hooks
                 notes += skipped
             else:
                 notes += opencode_skill_notes(home)

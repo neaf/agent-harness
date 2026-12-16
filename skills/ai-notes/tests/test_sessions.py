@@ -150,6 +150,66 @@ class Sessions(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("3 sessions", done.stdout)
 
+    # FR-NOTES-18: the session log hook.
+    def run_hook(self, payload, *args):
+        """sessions.py --hook as Claude Code runs it: the JSON on stdin, from another folder."""
+        stdin = payload if isinstance(payload, str) else json.dumps(payload)
+        return subprocess.run(["/usr/bin/python3", "-I", str(SCRIPT), "--hook", "--home", str(self.home), *args],
+                              input=stdin, capture_output=True, text=True, cwd=str(self.tmp),
+                              env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+
+    def payload(self, sid, cwd=None, event="SessionEnd"):
+        return {"session_id": sid, "transcript_path": str(self.project / f"{sid}.jsonl"),
+                "cwd": str(cwd or self.repo), "hook_event_name": event, "reason": "other"}
+
+    def test_hook_logs_only_the_areas_the_session_touched(self):
+        (self.repo / ".ai-notes" / "billing").mkdir()
+        (self.repo / ".ai-notes" / "infra").mkdir()
+        (self.repo / ".git" / "info" / "exclude").write_text(".ai-notes/\n")  # a private area is logged too
+        done = self.run_hook(self.payload(UNLOGGED, cwd=self.repo / ".ai-notes"))
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(done.stdout.splitlines(), [
+            "Session log: added this session's line to .ai-notes/checkout/sessions.md; "
+            "rewrite its last field, `-`, to what it did."])
+        self.assertEqual(self.log.read_text().splitlines()[-1],
+                         f"- 2026-12-03 | Claude Code | {UNLOGGED} | ~/dev/shop | Checkout / totals | -")
+        self.assertFalse((self.repo / ".ai-notes" / "billing" / "sessions.md").exists())
+        self.assertFalse((self.repo / ".ai-notes" / "infra" / "sessions.md").exists())
+        self.assertNotIn(SECRET_TEXT, done.stdout + self.log.read_text())
+        before = self.log.read_text()
+        again = self.run_hook(self.payload(UNLOGGED, event="PreCompact"))
+        self.assertEqual((again.returncode, again.stdout, self.log.read_text()), (0, "", before))
+        self.assertEqual(subprocess.run(["git", "-C", str(self.repo), "status", "--porcelain"],
+                                        capture_output=True, text=True).stdout, "")
+
+    def test_hook_creates_a_missing_log_from_a_subagent_mention(self):
+        self.log.unlink()
+        done = self.run_hook(self.payload(VIA_SUB), "--no-titles")
+        self.assertEqual(done.returncode, 0)
+        text = self.log.read_text()
+        self.assertTrue(text.startswith(sessions.HEADER))
+        self.assertEqual([(r["id"], r["title"], r["did"]) for r in sessions.parse(text)], [(VIA_SUB, "-", "-")])
+
+    def test_hook_skips_a_logged_session_and_survives_bad_input(self):
+        before = self.log.read_text()
+        for payload in (self.payload(LOGGED), "not json", "[]", {"session_id": "../x"},
+                        dict(self.payload(UNLOGGED), transcript_path=str(self.tmp / "gone.jsonl"))):
+            done = self.run_hook(payload)
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, "", ""), payload)
+        self.assertEqual(self.log.read_text(), before)
+
+    def test_hook_outside_a_repo_and_on_a_big_transcript_is_quick(self):
+        import time
+        self.assertIsNone(sessions.hook(self.payload(UNLOGGED, cwd=self.tmp), self.home))
+        filler = json.dumps({"type": "assistant", "message": "x" * 2000}) + "\n"
+        with open(self.project / f"{OTHER}.jsonl", "a") as handle:
+            handle.write(filler * 25_000)  # about 50 MB
+            handle.write(json.dumps({"type": "user", "message": "open .ai-notes/checkout/README.md"}) + "\n")
+        start = time.monotonic()
+        line = sessions.hook(self.payload(OTHER), self.home)
+        self.assertLess(time.monotonic() - start, 1.0)
+        self.assertIn(".ai-notes/checkout/sessions.md", line)
+
 
 if __name__ == "__main__":
     unittest.main()

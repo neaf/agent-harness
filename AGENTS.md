@@ -33,4 +33,4 @@ for s in tests skills/*/tests; do printf '%s: ' "$s"; PYTHONDONTWRITEBYTECODE=1 
 - A skill that spawns subagents has a Spawns table (spawn, tier, use) and follows `skills/harness-common/references/subagents.md`. There are two layers at most: subagents never spawn subagents.
 - Facts about external systems live in `skills/harness-common/topics/`, with evidence or marked `unverified`.
 - A behavior change updates `docs/requirements.md` and `docs/architecture.md` in the same commit.
-- After editing `agents/` or `instructions/`, run `install.py`, and list a new agent in `.claude-plugin/plugin.json`. Skill edits apply at once through the symlinks.
+- After editing `agents/` or `instructions/`, run `install.py`, and list a new agent in `.claude-plugin/plugin.json`. Skill edits apply at once through the symlinks, except in the way-of-working files (`way_of_working.SOURCES`: ai-notes, writing-craft, storyboard, decision-tool, `subagents.md`, the global "How every session works"), whose rendered copy the start hook prints: run `install.py` after those too.

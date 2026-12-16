@@ -9,7 +9,7 @@ FIXTURES = REPO / "tests" / "fixtures"
 PREAMBLE = REPO / "skills" / "harness-common" / "references" / "preamble.md"
 sys.path.insert(0, str(REPO))
 import install  # noqa: E402
-import claude_code  # noqa: E402  (install.py put harness-common/scripts on sys.path)
+import claude_code, way_of_working  # noqa: E402  (install.py put harness-common/scripts on sys.path)
 
 
 class Tty(io.StringIO):
@@ -68,10 +68,13 @@ class InstallTest(unittest.TestCase):
         return code, out.getvalue().splitlines(), err.getvalue()
 
     def planned_count(self, root=REPO):
-        """The plugin's agents, then agents, the instructions file, skill links and the manifest, on both hosts."""
+        """The plugin's agents, then agents, the instructions file, skill links and the manifest, on both hosts,
+        and for Claude Code the way-of-working parts and settings.json with the hooks, when the checkout has them."""
         agents = len(list((root / "agents").glob("*.md")))
         skills = len([d for d in (root / "skills").iterdir() if d.is_dir()])
-        return agents + 2 * (agents + 1 + skills + 1)
+        parts = len(way_of_working.render(root)) if root == REPO else 0
+        hooks = (root / "skills" / "ai-notes").is_dir() or parts > 0
+        return agents + 2 * (agents + 1 + skills + 1) + parts + hooks
 
     def list_agents(self, root):
         """Write the checkout's plugin.json with one `agents` entry per agent file, as the repo keeps it."""
@@ -409,6 +412,63 @@ class InstallTest(unittest.TestCase):
             (folder / "frontend-design" / "SKILL.md").write_text("x\n")
             self.assertTrue(self.real_has_skill(self.home, "frontend-design"))
             shutil.rmtree(folder / "frontend-design")
+
+    # FR-NOTES-18: the session log hook in ~/.claude/settings.json.
+    def settings(self):
+        return json.loads((self.claude / "settings.json").read_text())
+
+    def mine(self, event):
+        return [h for g in self.settings()["hooks"][event] for h in g["hooks"]
+                if install.is_session_log_hook(h.get("command", ""))]
+
+    def test_FR_NOTES_18_hook_merges_and_keeps_the_users_hooks_and_keys(self):
+        self.claude.mkdir(parents=True)
+        own = {"matcher": "", "hooks": [{"type": "command", "command": "say bye"}]}
+        (self.claude / "settings.json").write_text(json.dumps(
+            {"theme": "dark", "hooks": {"SessionEnd": [own], "Stop": [{"hooks": [{"type": "command", "command": "x"}]}]}}))
+        code, lines, _ = self.install("--check")
+        self.assertEqual(code, 1)
+        self.assertIn(f"merge   {self.claude / 'settings.json'} (hooks on SessionEnd, PreCompact, SessionStart)", lines)
+        self.assertEqual(self.install("--yes")[0], 0)
+        data = self.settings()
+        self.assertEqual((data["theme"], data["hooks"]["SessionEnd"][0], len(data["hooks"]["Stop"])), ("dark", own, 1))
+        for event in claude_code.LOG_EVENTS:
+            [hook] = self.mine(event)
+            self.assertEqual(hook["command"], "/usr/bin/python3 -I "
+                             f"{self.claude / 'skills' / 'ai-notes' / 'scripts' / 'sessions.py'} --hook")
+        self.assertEqual(self.install("--check")[:2], (0, ["0 change(s) needed"]))
+
+    def test_FR_NOTES_18_an_old_hook_is_replaced_never_doubled(self):
+        self.install()
+        data = self.settings()
+        data["hooks"]["PreCompact"][0]["hooks"][0]["command"] = "/usr/bin/python3 -I /old/skills/ai-notes/scripts/sessions.py --hook"
+        (self.claude / "settings.json").write_text(json.dumps(data))
+        self.assertEqual(self.install("--yes")[0], 0)
+        self.assertEqual(len(self.mine("PreCompact")), 1)
+        self.assertNotIn("/old/", self.mine("PreCompact")[0]["command"])
+
+    def test_FR_GLB_26_start_hook_prints_every_part_and_a_skill_edit_is_drift(self):
+        self.install()
+        [group] = self.settings()["hooks"]["SessionStart"]
+        self.assertEqual(group["matcher"], "startup|resume|clear|compact")
+        parts = sorted((self.claude / "agent-harness" / "way-of-working").glob("part-*.md"),
+                       key=lambda p: int(p.stem.split("-")[1]))
+        self.assertEqual(len(group["hooks"]), len(parts))
+        self.assertEqual([p.read_text() for p in parts], way_of_working.render(REPO))
+        for hook, part in zip(group["hooks"], parts):
+            self.assertEqual(hook["command"], f"/bin/cat {part} 2>/dev/null || true")
+        with mock.patch.object(way_of_working, "render", return_value=["changed\n"]):
+            code, lines, _ = self.install("--check")
+        self.assertEqual(code, 1)
+        self.assertIn(f"replace {parts[0]}", lines)
+        self.assertTrue(any(line.startswith("remove") and "part-2.md" in line for line in lines), lines)
+
+    def test_FR_NOTES_18_settings_that_are_not_json_are_left_alone(self):
+        self.claude.mkdir(parents=True)
+        (self.claude / "settings.json").write_text("{ not json")
+        code, lines, _ = self.install("--check")
+        self.assertTrue(any(line.startswith("skip    claude hooks: ") for line in lines), lines)
+        self.assertEqual((self.claude / "settings.json").read_text(), "{ not json")
 
 
 if __name__ == "__main__":
