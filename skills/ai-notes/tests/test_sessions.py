@@ -29,17 +29,19 @@ class Sessions(unittest.TestCase):
         self.claude = self.home / ".claude"
         self.project = self.claude / "projects" / "-x-dev-shop"
         self.project.mkdir(parents=True)
-        cwd = str(self.repo)
-        self.transcript(LOGGED, "2026-12-01", cwd, f"read .ai-notes/checkout/README.md {SECRET_TEXT}",
+        cwd = self.cwd = str(self.repo)
+        self.transcript(LOGGED, "2026-12-01", cwd, [SECRET_TEXT, ("Read", {"file_path": self.note("README.md")})],
                         ai_title="Checkout plan")
-        self.transcript(UNLOGGED, "2026-12-03", cwd, "edit .ai-notes/checkout/plan.md",
+        self.transcript(UNLOGGED, "2026-12-03", cwd, [("Edit", {"file_path": self.note("plan.md"),
+                                                               "old_string": "a", "new_string": "b"})],
                         ai_title="Generated name", custom_title="Checkout | totals")
-        self.transcript(FILLER, "2026-12-05", cwd, "update .ai-notes/checkout/README.md")
-        self.transcript(OTHER, "2026-12-04", cwd, "work on .ai-notes/billing/README.md", ai_title="Billing")
-        self.transcript(VIA_SUB, "2026-12-06", cwd, "spawn a reader")
+        self.transcript(FILLER, "2026-12-05", cwd, [("Bash", {"command": "sed -i '' s/a/b/ .ai-notes/checkout/README.md"})])
+        self.transcript(OTHER, "2026-12-04", cwd, [("Read", {"file_path": f"{cwd}/.ai-notes/billing/README.md"})],
+                        ai_title="Billing")
+        self.transcript(VIA_SUB, "2026-12-06", cwd, ["spawn a reader"])
         sub = self.project / VIA_SUB / "subagents"
         sub.mkdir(parents=True)
-        (sub / "agent-a1b2c3.jsonl").write_text(json.dumps({"type": "user", "message": "read .ai-notes/checkout"}) + "\n")
+        (sub / "agent-a1b2c3.jsonl").write_text(json.dumps(self.call(cwd, "Read", {"file_path": self.note("x.md")})) + "\n")
         (self.project / LOGGED / "subagents").mkdir(parents=True)
         (self.project / LOGGED / "subagents" / "agent-f00d.jsonl").write_text("{}\n")
         self.log = self.area / "sessions.md"
@@ -52,9 +54,28 @@ class Sessions(unittest.TestCase):
     def tearDown(self):
         subprocess.run(["rm", "-rf", str(self.tmp)], check=True)
 
-    def transcript(self, sid, date, cwd, text, ai_title=None, custom_title=None):
+    def note(self, name, area="checkout"):
+        return f"{self.repo}/.ai-notes/{area}/{name}"
+
+    @staticmethod
+    def call(cwd, name, args):
+        """An assistant entry with one tool_use block, in the shape Claude Code.md's tool-call quirk records."""
+        return {"type": "assistant", "cwd": cwd, "message": {"role": "assistant", "content": [
+            {"type": "text", "text": "next"}, {"type": "tool_use", "id": "toolu_x", "name": name, "input": args}]}}
+
+    @staticmethod
+    def result(cwd, text):
+        return {"type": "user", "cwd": cwd, "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "toolu_x", "content": text}]}}
+
+    def transcript(self, sid, date, cwd, items, ai_title=None, custom_title=None):
+        """items: user text (str), a tool call (name, input), or a ready entry (dict)."""
         entries = [{"type": "queue-operation", "sessionId": sid},
-                   {"type": "user", "timestamp": f"{date}T10:00:00.000Z", "cwd": cwd, "message": text}]
+                   {"type": "user", "timestamp": f"{date}T10:00:00.000Z", "cwd": cwd, "message": "start"}]
+        for item in items:
+            entries.append(item if isinstance(item, dict) else
+                           {"type": "user", "cwd": cwd, "message": item} if isinstance(item, str) else
+                           self.call(cwd, *item))
         if ai_title:
             entries.append({"type": "ai-title", "aiTitle": ai_title, "sessionId": sid})
         if custom_title:
@@ -99,8 +120,8 @@ class Sessions(unittest.TestCase):
         self.assertIn(f"not in log: 2026-12-06  {VIA_SUB}", out)
         self.assertNotIn(OTHER, out)
         self.assertNotIn(SECRET_TEXT, out)
-        self.assertTrue(out.splitlines()[-1].startswith("2 sessions mention .ai-notes/checkout and are not in the log, "
-                                                        "1 fill a missing id"))
+        self.assertTrue(out.splitlines()[-1].startswith("2 sessions read or wrote .ai-notes/checkout and are not in "
+                                                        "the log, 1 fill a missing id"))
 
     def test_add_appends_and_fills(self):
         _, out, _ = self.run_cli("--add")
@@ -112,7 +133,7 @@ class Sessions(unittest.TestCase):
         self.assertEqual(rows[3]["did"], sessions.FOUND)
         self.assertNotIn(SECRET_TEXT, self.log.read_text())
         _, out, _ = self.run_cli("--find")
-        self.assertTrue(out.splitlines()[-1].startswith("0 sessions mention"))
+        self.assertTrue(out.splitlines()[-1].startswith("0 sessions read or wrote"))
 
     def test_add_without_titles_and_without_log(self):
         self.log.unlink()
@@ -204,11 +225,100 @@ class Sessions(unittest.TestCase):
         filler = json.dumps({"type": "assistant", "message": "x" * 2000}) + "\n"
         with open(self.project / f"{OTHER}.jsonl", "a") as handle:
             handle.write(filler * 25_000)  # about 50 MB
-            handle.write(json.dumps({"type": "user", "message": "open .ai-notes/checkout/README.md"}) + "\n")
+            handle.write(json.dumps(self.call(self.cwd, "Read", {"file_path": self.note("README.md")})) + "\n")
         start = time.monotonic()
         line = sessions.hook(self.payload(OTHER), self.home)
         self.assertLess(time.monotonic() - start, 1.0)
         self.assertIn(".ai-notes/checkout/sessions.md", line)
+
+    # FR-NOTES-20: only a read or a write inside the area counts.
+    def mentions_only(self, sid, extra=()):
+        """A session that lists `.ai-notes/`, greps it, follows a link and gets the way of working, then works
+        in `extra` only: the 2026-12-16 repro, with three areas."""
+        for name in ("billing", "infra"):
+            (self.repo / ".ai-notes" / name).mkdir(exist_ok=True)
+        cwd = self.cwd
+        self.transcript(sid, "2026-12-07", cwd, [
+            "way of working: log the session in .ai-notes/checkout/sessions.md and .ai-notes/<area>/",
+            ("Bash", {"command": "ls .ai-notes/ && find .ai-notes/billing -name '*.md'"}),
+            self.result(cwd, ".ai-notes/checkout\n.ai-notes/billing\n.ai-notes/infra"),
+            ("Bash", {"command": "grep -rn totals .ai-notes/ | head; git status --short .ai-notes/infra"}),
+            self.result(cwd, ".ai-notes/infra/README.md:2: see .ai-notes/checkout/plan.md"),
+            ("Grep", {"pattern": "totals", "path": f"{cwd}/.ai-notes/checkout"}),
+            ("Glob", {"pattern": ".ai-notes/checkout/*.md"}),
+            ("Bash", {"command": 'git commit -m "link .ai-notes/billing/README.md"'}),
+            *extra])
+
+    def test_listing_grep_link_and_way_of_working_do_not_log(self):
+        sid = "66666666-ffff-4fff-8fff-000000000006"
+        self.mentions_only(sid)
+        self.assertEqual(sessions.used_areas(self.project / f"{sid}.jsonl", ["checkout", "billing", "infra"]), set())
+        self.assertIsNone(sessions.hook(self.payload(sid), self.home))
+        _, out, _ = self.run_cli("--find")
+        self.assertNotIn(sid, out)
+
+    def test_a_read_or_edit_in_one_area_logs_that_area_only(self):
+        sid = "66666666-ffff-4fff-8fff-000000000006"
+        self.mentions_only(sid, [("Read", {"file_path": self.note("README.md", "infra")}),
+                                 ("Bash", {"command": "cd .ai-notes/infra && cat >> plan.md <<'EOF'\nit's done\nEOF"})])
+        line = sessions.hook(self.payload(sid), self.home)
+        self.assertEqual(line, "Session log: added this session's line to .ai-notes/infra/sessions.md; "
+                               "rewrite its last field, `-`, to what it did.")
+        self.assertNotIn(sid, self.log.read_text())
+        self.assertFalse((self.repo / ".ai-notes" / "billing" / "sessions.md").exists())
+
+    def test_a_subagent_edit_logs_the_parent_session(self):
+        sid = "66666666-ffff-4fff-8fff-000000000006"
+        self.mentions_only(sid)
+        sub = self.project / sid / "subagents"
+        sub.mkdir(parents=True)
+        (sub / "agent-c0ffee.jsonl").write_text(json.dumps(self.call(self.cwd, "Write", {
+            "file_path": self.note("notes.md", "billing"), "content": "x"})) + "\n")
+        self.assertIn(".ai-notes/billing/sessions.md", sessions.hook(self.payload(sid), self.home))
+
+    def test_shell_commands_that_open_or_change_a_file(self):
+        def areas(command, cwd="/r"):
+            paths, words = sessions.shell_targets(command, cwd)
+            return {m.group(1) for m in map(sessions.IN_AREA.search, paths) if m} | {w for w in words if w == "a"}
+        for command in ("cat .ai-notes/a/README.md", "sed -n 1,9p /r/.ai-notes/a/x.md", "echo x > .ai-notes/a/f",
+                        "printf x | tee -a .ai-notes/a/f", "git -C /r add .ai-notes/a/", "git mv .ai-notes/a .ai-notes/b",
+                        "cd .ai-notes && head a/README.md", "/usr/bin/python3 -I ~/s/sessions.py a --find",
+                        "X=1 bash ~/s/fix.sh .ai-notes/a/x.md", "cat <<'EOF' > .ai-notes/a/n.md\nit's\nEOF"):
+            self.assertIn("a", areas(command), command)
+        for command in ("ls .ai-notes/a", "find .ai-notes/a -name x", "grep -rn x .ai-notes/a/README.md",
+                        "git status .ai-notes/a", "git log -- .ai-notes/a", "echo see .ai-notes/a/README.md",
+                        "# cat .ai-notes/a/x\nls", "cat .ai-notes/*/README.md", "git commit -m 'in .ai-notes/a/x'"):
+            self.assertEqual(areas(command), set(), command)
+
+    def test_prune_finds_hook_lines_of_sessions_that_never_worked_here(self):
+        wrong = "66666666-ffff-4fff-8fff-000000000006"
+        self.mentions_only(wrong)
+        written = "77777777-aaaa-4aaa-8aaa-000000000007"
+        self.transcript(written, "2026-12-08", self.cwd, ["mentions .ai-notes/checkout only"])
+        with open(self.log, "a") as handle:
+            handle.write(f"- 2026-12-03 | Claude Code | {UNLOGGED} | ~/dev/shop | Totals | -\n"
+                         f"- 2026-12-07 | Claude Code | {wrong} | ~/dev/shop | Secret title | -\n"
+                         f"- 2026-12-08 | Claude Code | {written} | ~/dev/shop | - | Wrote the summary.\n"
+                         f"- 2026-12-09 | Claude Code | {OTHER} | ~/dev/shop | - | {sessions.FOUND}\n"
+                         "- 2026-12-09 | Claude Code | 88888888-0000-4000-8000-000000000008 | ~/dev/shop | - | -\n")
+        before = self.log.read_text()
+        code, out, _ = self.run_cli("--prune")
+        self.assertEqual((code, self.log.read_text()), (0, before))
+        self.assertEqual(out.splitlines()[-3:], [
+            f"prune: line 10  2026-12-07  {wrong}", f"prune: line 12  2026-12-09  {OTHER}",
+            "2 lines the hook or --add wrote for sessions that never read or wrote .ai-notes/checkout, "
+            "1 kept without a transcript; --write removes them"])
+        self.assertNotIn("Secret title", out)
+        code, out, _ = self.run_cli("--prune", "--write")
+        self.assertIn("removed 2 lines", out.splitlines()[-1])
+        self.assertEqual([r["id"] for r in sessions.parse(self.log.read_text())],
+                         [LOGGED, "ses_invented", "?", UNLOGGED, written, "88888888-0000-4000-8000-000000000008"])
+        self.assertEqual(self.log.read_text(), before.replace(before.splitlines(True)[9], "")
+                         .replace(before.splitlines(True)[11], ""))
+        _, out, _ = self.run_cli("--prune")
+        self.assertTrue(out.splitlines()[-1].startswith("0 lines"))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            sessions.main(["checkout", "--write"])
 
 
 if __name__ == "__main__":
